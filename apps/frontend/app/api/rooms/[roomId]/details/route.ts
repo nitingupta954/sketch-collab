@@ -29,7 +29,24 @@ export async function GET(
       return NextResponse.json({ message: "Room not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ room });
+    const sanitizeUser = (u: any) => {
+      if (!u) return u;
+      const { password, ...safe } = u;
+      return safe;
+    };
+
+    const safeRoom = {
+      ...room,
+      passcode: room.adminId === userId ? room.passcode : "",
+      hasPasscode: Boolean(room.passcode),
+      admin: sanitizeUser(room.admin),
+      collaborators: (room.collaborators || []).map((c: any) => ({
+        ...c,
+        user: sanitizeUser(c.user),
+      })),
+    };
+
+    return NextResponse.json({ room: safeRoom });
   } catch (error: any) {
     console.error("Error fetching room details:", error);
     return NextResponse.json({ message: "Internal server error" }, { status: 500 });

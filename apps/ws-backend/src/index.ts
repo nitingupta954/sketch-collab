@@ -102,6 +102,7 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
                     user.rooms.push(roomId);
                 }
 
+                ws.send(JSON.stringify({ type: "join_success", roomId }));
                 console.log(`👥 User ${userId} joined room ${roomId}`);
                 return;
             }

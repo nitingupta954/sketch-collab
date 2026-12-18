@@ -10,8 +10,10 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [socket, setSocket] = useState<WebSocket | null>(null);
 
-  // Passcode gate state
+  // Passcode gate & error state
   const [needsPasscode, setNeedsPasscode] = useState(false);
+  const [hasAuthToken, setHasAuthToken] = useState(true);
+  const [joinError, setJoinError] = useState("");
   const [passcode, setPasscode] = useState("");
   const [showPasscode, setShowPasscode] = useState(false);
   const [passcodeError, setPasscodeError] = useState("");
@@ -36,6 +38,7 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
 
         // ✅ Server confirmed we're in — show the canvas
         if (data.type === "join_success") {
+          setJoinError("");
           setSocket(ws);
           return;
         }
@@ -46,16 +49,24 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
           typeof data.message === "string" &&
           data.message.toLowerCase().includes("passcode")
         ) {
+          setHasAuthToken(Boolean(localStorage.getItem("Authorization")));
           setNeedsPasscode(true);
           ws.close();
           return;
+        }
+
+        if (data.type === "error" && typeof data.message === "string") {
+          setJoinError(data.message);
+          ws.close();
         }
       } catch {}
     };
 
     ws.onerror = (err) => console.error("❌ WebSocket Error:", err);
 
-    return () => ws.close();
+    return () => {
+      wsRef.current?.close();
+    };
   }
 
   useEffect(() => {
@@ -98,7 +109,17 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
       wsRef.current = ws;
       ws.onopen = () => {
         ws.send(JSON.stringify({ type: "join_room", roomId }));
-        setSocket(ws);
+      };
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "join_success") {
+            setSocket(ws);
+          } else if (data.type === "error" && typeof data.message === "string") {
+            setJoinError(data.message);
+            ws.close();
+          }
+        } catch {}
       };
       ws.onerror = (err) => console.error("❌ WebSocket Error:", err);
     } catch {
@@ -112,6 +133,30 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
   /*  Passcode Gate Screen                                                */
   /* ------------------------------------------------------------------ */
   if (needsPasscode) {
+    if (!hasAuthToken) {
+      return (
+        <div className="h-screen flex items-center justify-center bg-gradient-to-br from-gray-100 via-white to-gray-200 dark:from-slate-900 dark:via-black dark:to-slate-950">
+          <div className="w-full max-w-sm mx-4 rounded-3xl bg-white shadow-2xl p-8 flex flex-col items-center gap-5 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-500">
+              <Lock size={32} />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-gray-900 mb-1">Sign in to join</h2>
+              <p className="text-sm text-gray-500">
+                This room is protected. Please sign in first, then enter the room passcode or ask the owner to invite your email.
+              </p>
+            </div>
+            <a
+              href="/signin"
+              className="w-full py-3 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 transition-all shadow-md"
+            >
+              Go to Sign In
+            </a>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="h-screen flex items-center justify-center bg-gradient-to-br from-gray-100 via-white to-gray-200 dark:from-slate-900 dark:via-black dark:to-slate-950">
         <AnimatePresence>
@@ -180,8 +225,24 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
   }
 
   /* ------------------------------------------------------------------ */
-  /*  Connecting Screen                                                   */
+  /*  Connecting / Error Screen                                           */
   /* ------------------------------------------------------------------ */
+  if (joinError) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-gradient-to-br from-gray-100 via-white to-gray-200 dark:from-slate-900 dark:via-black dark:to-slate-950">
+        <div className="px-6 py-5 rounded-2xl bg-white shadow-xl border border-red-100 text-center space-y-3 max-w-sm mx-4">
+          <p className="text-sm font-semibold text-red-600">{joinError}</p>
+          <a
+            href="/room"
+            className="inline-block px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors"
+          >
+            Back to Rooms
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   if (!socket) {
     return (
       <div className="h-screen flex items-center justify-center bg-gradient-to-br from-gray-100 via-white to-gray-200 dark:from-slate-900 dark:via-black dark:to-slate-950">

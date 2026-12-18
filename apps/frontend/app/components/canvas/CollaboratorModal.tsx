@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Users, X, ChevronDown, Send, MoreVertical, Link as LinkIcon, Copy } from "lucide-react";
+import { Users, X, ChevronDown, Send, MoreVertical, Link as LinkIcon, Copy, Lock, Unlock, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
 import { HTTP_BACKEND } from "@/config";
 import { getAvatarColor, SELF_COLOR } from "./utils";
@@ -8,7 +8,10 @@ import { getAvatarColor, SELF_COLOR } from "./utils";
 export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh }: { show: boolean, onClose: () => void, roomId: string, room: any, user: any, onRefresh: () => void }) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
+  const [passcodeLoading, setPasscodeLoading] = useState(false);
   const [canEdit, setCanEdit] = useState(true);
+
+  const isOwner = room?.admin?.id === user?.id;
 
   async function handleAdd() {
     if (!email.trim()) return toast.error("Please enter an email");
@@ -21,8 +24,11 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
       }).then((r) => r.json());
 
       if (!fetchedUser?.id) {
-        toast.success(`Invite sent to ${email}!`);
-        setEmail("");
+        toast.error(
+          room?.passcode
+            ? "No registered account with that email. Share the invite link & passcode below after they sign up."
+            : "No registered account with that email. Share the invite link below."
+        );
         return;
       }
       const token = localStorage.getItem("Authorization");
@@ -39,6 +45,33 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
       onRefresh();
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handlePasscodeUpdate(enabled: boolean) {
+    setPasscodeLoading(true);
+    try {
+      let token = localStorage.getItem("Authorization") || "";
+      if (token && !token.startsWith("Bearer ")) token = `Bearer ${token}`;
+      const res = await fetch(`${HTTP_BACKEND}/rooms/${roomId}/passcode`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token,
+        },
+        body: JSON.stringify({ enabled }),
+      });
+      if (!res.ok) {
+        toast.error("Failed to update passcode");
+        return;
+      }
+      const data = await res.json();
+      toast.success(data.passcode ? `Passcode set to ${data.passcode}` : "Passcode disabled — anyone with link can join");
+      onRefresh();
+    } catch {
+      toast.error("Failed to update passcode");
+    } finally {
+      setPasscodeLoading(false);
     }
   }
 
@@ -176,8 +209,8 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
               </div>
             </div>
 
-            {/* Link Box */}
-            <div className="p-6 pt-4 bg-[#FDFDFE] border-t border-gray-100 mt-2">
+            {/* Link & Passcode Box */}
+            <div className="p-6 pt-4 bg-[#FDFDFE] border-t border-gray-100 mt-2 space-y-3">
               <div className="flex items-center justify-between p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100/50">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-white border border-indigo-100 text-primary flex items-center justify-center">
@@ -185,7 +218,11 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
                   </div>
                   <div>
                     <h4 className="text-sm font-bold text-gray-900">Invite link</h4>
-                    <p className="text-xs text-gray-500">Anyone with this link can join</p>
+                    <p className="text-xs text-gray-500">
+                      {room?.passcode
+                        ? "Requires passcode unless added above"
+                        : "Anyone with this link can view (no passcode)"}
+                    </p>
                   </div>
                 </div>
                 <button 
@@ -199,6 +236,70 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
                   Copy link <Copy size={16} />
                 </button>
               </div>
+
+              {isOwner && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-gray-50 border border-gray-200/70">
+                  <div className="flex items-center gap-2.5">
+                    {room?.passcode ? (
+                      <>
+                        <Lock size={15} className="text-indigo-600" />
+                        <span className="text-xs font-medium text-gray-600">Passcode:</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(room.passcode);
+                            toast.success("Passcode copied!");
+                          }}
+                          title="Click to copy passcode"
+                          className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-xs font-mono font-bold tracking-widest text-gray-900 hover:border-indigo-300 transition-colors flex items-center gap-1.5"
+                        >
+                          {room.passcode}
+                          <Copy size={12} className="text-gray-400" />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <Unlock size={15} className="text-emerald-600" />
+                        <span className="text-xs font-medium text-gray-600">
+                          Passcode disabled (open via link)
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {room?.passcode ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handlePasscodeUpdate(true)}
+                          disabled={passcodeLoading}
+                          className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50 flex items-center gap-1"
+                        >
+                          <RefreshCw size={12} /> New code
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePasscodeUpdate(false)}
+                          disabled={passcodeLoading}
+                          className="px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-xs font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+                        >
+                          Remove passcode
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handlePasscodeUpdate(true)}
+                        disabled={passcodeLoading}
+                        className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                      >
+                        Enable passcode
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
           </motion.div>
