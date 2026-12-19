@@ -1,9 +1,31 @@
+import http from "http";
 import { WebSocketServer, WebSocket, RawData } from "ws";
 import jwt from "jsonwebtoken";
 import { JWT_SECRET } from "@repo/backend-common/config";
 import { prismaClient } from "@repo/db/client";
 
-const wss = new WebSocketServer({ port: 8088 });
+const PORT = Number(process.env.PORT) || 8088;
+
+if (!JWT_SECRET) {
+    console.warn("⚠️  JWT_SECRET is not set. Authenticated WebSocket actions will fail.");
+}
+if (!process.env.DATABASE_URL) {
+    console.warn("⚠️  DATABASE_URL is not set. Room and chat persistence will fail.");
+}
+
+const server = http.createServer((req, res) => {
+    const pathname = (req.url || "/").split("?")[0];
+    if (pathname === "/" || pathname === "/health") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ status: "ok", service: "ws-backend" }));
+        return;
+    }
+
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Not found" }));
+});
+
+const wss = new WebSocketServer({ server });
 
 interface UserConnection {
     ws: WebSocket;
@@ -18,6 +40,7 @@ let users: UserConnection[] = [];
 /* -------------------------------------------------------------------------- */
 
 function validateToken(token: string): string | null {
+    if (!token || !JWT_SECRET) return null;
     try {
         const decoded: any = jwt.verify(token, JWT_SECRET);
         return decoded?.userId || null;
@@ -213,4 +236,24 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
     ws.on("close", () => clearInterval(keepAlive));
 });
 
-console.log("🚀 WebSocket Server running on ws://localhost:8088");
+server.listen(PORT, "0.0.0.0", () => {
+    console.log(`🚀 WebSocket Server running on port ${PORT}`);
+});
+
+function shutdown() {
+    console.log("🛑 Shutting down WebSocket server...");
+    wss.clients.forEach((client) => {
+        if (client.readyState === WebSocket.OPEN) {
+            client.close(1001, "Server shutting down");
+        }
+    });
+    wss.close(() => {
+        server.close(() => {
+            prismaClient.$disconnect().finally(() => process.exit(0));
+        });
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+}
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

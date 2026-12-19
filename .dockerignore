@@ -6,3 +6,5 @@ dist
 .turbo
 .git
 .env
+**/.env
+**/.env.local
