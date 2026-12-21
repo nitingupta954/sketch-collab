@@ -68,6 +68,13 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
         const data = JSON.parse(event.data);
 
         if (data.type === "authenticated") {
+          if (!data.authenticated) {
+            setJoinError(
+              "WebSocket authentication failed. Please sign out and sign in again, and confirm JWT_SECRET matches on both Vercel and Render."
+            );
+            ws.close();
+            return;
+          }
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "join_room", roomId }));
           }

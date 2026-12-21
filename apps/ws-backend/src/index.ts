@@ -63,7 +63,11 @@ function getCookieValue(cookieHeader: string | undefined, name: string): string 
 }
 
 function validateToken(token: string, requiredPurpose?: "ws"): string | null {
-    if (!token || !JWT_SECRET) return null;
+    if (!token) return null;
+    if (!JWT_SECRET) {
+        console.warn("⚠️ Cannot verify WebSocket token: JWT_SECRET is not set.");
+        return null;
+    }
     try {
         const decoded: any = jwt.verify(token, JWT_SECRET);
         if (requiredPurpose) {
@@ -72,7 +76,8 @@ function validateToken(token: string, requiredPurpose?: "ws"): string | null {
             return null;
         }
         return decoded?.userId || null;
-    } catch {
+    } catch (err) {
+        console.warn("⚠️ WebSocket token verification failed:", err instanceof Error ? err.message : String(err));
         return null;
     }
 }

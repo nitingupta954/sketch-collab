@@ -27,7 +27,7 @@ const fetchUserData = async () => {
 export default function Dashboard() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { isAuthenticated, setUser, logout, isHydrated } = useAuthStore();
+  const { user: authUser, isAuthenticated, setUser, logout, isHydrated } = useAuthStore();
   
   const [searchQuery, setSearchQuery] = useState("");
   const [newRoomName, setNewRoomName] = useState("");
@@ -162,7 +162,7 @@ export default function Dashboard() {
               filteredRooms={filteredRooms}
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
-              currentUserId={user?.id}
+              currentUserId={user?.id || authUser?.id}
               onDeleteRoom={setRoomToDelete}
             />
           )}

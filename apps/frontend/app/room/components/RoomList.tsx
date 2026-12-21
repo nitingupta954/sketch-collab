@@ -168,9 +168,10 @@ export function RoomList({
                         }}
                         title="Delete room"
                         aria-label={`Delete ${room.name || room.slug}`}
-                        className="p-2 rounded-xl border border-transparent text-gray-400 hover:text-red-600 hover:bg-red-50 hover:border-red-100 transition-colors"
+                        className="px-3 py-2 rounded-xl border border-red-200 bg-red-50 text-red-600 text-sm font-semibold flex items-center gap-1.5 hover:bg-red-100 transition-colors"
                       >
-                        <Trash2 size={16} />
+                        <Trash2 size={15} />
+                        <span className="hidden sm:inline">Delete</span>
                       </button>
                     )}
                   </div>
