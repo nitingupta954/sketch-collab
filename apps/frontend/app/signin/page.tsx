@@ -6,11 +6,13 @@ import toast from "react-hot-toast";
 import { HTTP_BACKEND } from "@/config";
 import { useState } from "react";
 import { useAuthStore } from "@/lib/store/authStore";
+import { useQueryClient } from "@tanstack/react-query";
 
 export default function Signin() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(false);
-  const { setToken } = useAuthStore();
+  const { setUser } = useAuthStore();
 
   async function handleSignup(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,34 +23,29 @@ export default function Signin() {
       password: formData.get("password"),
     };
 
-    console.log("Sending data:", userData);
-
     try {
       const response = await axios.post(`${HTTP_BACKEND}/signin`, userData, {
         headers: { "Content-Type": "application/json" },
+        withCredentials: true,
       });
 
-      const token = response.data?.token;
+      const user = response.data?.user;
 
-      if (token) {
-        setToken(token);
-
-        console.log("Token saved:", token);
-
+      if (user) {
+        setUser(user);
+        queryClient.clear();
         toast.success("Signed in successfully!");
         router.push("/room");
       } else {
-        toast.error("Signin failed: No token received");
-        console.warn("No token or user data received!");
+        toast.error("Signin failed: Invalid server response");
       }
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || "Signin failed";
       toast.error(errorMessage);
       console.error("Signin Error:", error.response?.data || error.message);
+    } finally {
+      setLoading(false);
     }
-    finally {
-    setLoading(false); 
-  }
   }
 
   return <AuthPage isSignin={true} handle={handleSignup} loading={loading}></AuthPage>;

@@ -1,21 +1,26 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, Trash2 } from "lucide-react";
+import toast from "react-hot-toast";
 import { HTTP_BACKEND } from "@/config";
 import { getAvatarColor, SELF_COLOR } from "./utils";
 import { CollaboratorModal } from "./CollaboratorModal";
+import { DeleteRoomModal } from "../DeleteRoomModal";
 
 export function Topbar({ roomId }: { roomId: string }) {
+  const router = useRouter();
   const [showModal, setShowModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeletingRoom, setIsDeletingRoom] = useState(false);
   const [room, setRoom] = useState<any>(null);
   const [user, setUser] = useState<any>(null);
 
   const fetchRoomData = async () => {
-    let token = localStorage.getItem("Authorization");
-    if (!token) return;
-    token = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
     try {
-      const roomRes = await fetch(`${HTTP_BACKEND}/rooms/${roomId}/details`, { headers: { Authorization: token } });
+      const roomRes = await fetch(`${HTTP_BACKEND}/rooms/${roomId}/details`, {
+        credentials: "include",
+      });
       if (roomRes.ok) {
         const roomData = await roomRes.json();
         setRoom(roomData.room);
@@ -25,14 +30,10 @@ export function Topbar({ roomId }: { roomId: string }) {
 
   useEffect(() => {
     async function fetchData() {
-      let token = localStorage.getItem("Authorization");
-      if (!token) return;
-      token = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
-      
       try {
         const [roomRes, userRes] = await Promise.all([
-          fetch(`${HTTP_BACKEND}/rooms/${roomId}/details`, { headers: { Authorization: token } }),
-          fetch(`${HTTP_BACKEND}/me`, { headers: { Authorization: token } })
+          fetch(`${HTTP_BACKEND}/rooms/${roomId}/details`, { credentials: "include" }),
+          fetch(`${HTTP_BACKEND}/me`, { credentials: "include" }),
         ]);
         if (roomRes.ok) {
           const roomData = await roomRes.json();
@@ -48,6 +49,31 @@ export function Topbar({ roomId }: { roomId: string }) {
     }
     fetchData();
   }, [roomId]);
+
+  const isOwner = Boolean(room && user && room.admin?.id === user.id);
+
+  const handleDeleteRoom = async (targetRoomId: string) => {
+    setIsDeletingRoom(true);
+    try {
+      const res = await fetch(`${HTTP_BACKEND}/rooms/${targetRoomId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || "Failed to delete room");
+        return;
+      }
+      setIsDeletingRoom(false);
+      setShowDeleteModal(false);
+      toast.success("Room deleted");
+      router.push("/room");
+    } catch {
+      toast.error("Failed to delete room");
+    } finally {
+      setIsDeletingRoom(false);
+    }
+  };
 
   const collaboratorsList = room ? [room.admin, ...room.collaborators.map((c: any) => c.user)] : [];
 
@@ -100,15 +126,27 @@ export function Topbar({ roomId }: { roomId: string }) {
 
           <button
             onClick={() => setShowModal(true)}
-            disabled={room && user ? room.admin?.id !== user.id : true}
+            disabled={!isOwner}
             className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
-              room && user && room.admin?.id === user.id
+              isOwner
                 ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-700 hover:to-indigo-700 shadow-glow-sm hover:shadow-glow-md"
                 : "bg-gray-100 text-gray-400 cursor-not-allowed"
             }`}
           >
             <Plus size={16} /> <span className="hidden sm:inline">Add Collaborator</span>
           </button>
+
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => setShowDeleteModal(true)}
+              title="Delete room"
+              aria-label="Delete room"
+              className="p-2 rounded-xl border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
 
           <Link
             href="/room"
@@ -140,6 +178,13 @@ export function Topbar({ roomId }: { roomId: string }) {
         room={room} 
         user={user}
         onRefresh={fetchRoomData} 
+      />
+
+      <DeleteRoomModal
+        room={showDeleteModal && room ? { id: room.id, name: room.name, slug: room.slug } : null}
+        isDeleting={isDeletingRoom}
+        onClose={() => setShowDeleteModal(false)}
+        onConfirm={handleDeleteRoom}
       />
     </>
   );

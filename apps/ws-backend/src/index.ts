@@ -39,10 +39,38 @@ let users: UserConnection[] = [];
 /*                          TOKEN VALIDATION (JWT)                            */
 /* -------------------------------------------------------------------------- */
 
-function validateToken(token: string): string | null {
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+function getCookieValue(cookieHeader: string | undefined, name: string): string {
+    if (!cookieHeader) return "";
+    for (const part of cookieHeader.split(";")) {
+        const eqIdx = part.indexOf("=");
+        if (eqIdx === -1) continue;
+        const key = part.slice(0, eqIdx).trim();
+        if (key === name) {
+            const raw = part.slice(eqIdx + 1).trim();
+            try {
+                return decodeURIComponent(raw);
+            } catch {
+                return raw;
+            }
+        }
+    }
+    return "";
+}
+
+function validateToken(token: string, requiredPurpose?: "ws"): string | null {
     if (!token || !JWT_SECRET) return null;
     try {
         const decoded: any = jwt.verify(token, JWT_SECRET);
+        if (requiredPurpose) {
+            if (decoded?.purpose !== requiredPurpose) return null;
+        } else if (decoded?.purpose === "ws") {
+            return null;
+        }
         return decoded?.userId || null;
     } catch {
         return null;
@@ -56,24 +84,23 @@ function validateToken(token: string): string | null {
 wss.on("connection", async function connection(ws: WebSocket, request) {
     console.log("🌐 Incoming WebSocket connection...");
 
-    // Extract token
-    const url = request.url;
-    if (!url) {
-        ws.close(1008, "Invalid request");
+    const origin = request.headers.origin;
+    if (ALLOWED_ORIGINS.length > 0 && (!origin || !ALLOWED_ORIGINS.includes(origin))) {
+        ws.close(1008, "Origin not allowed");
         return;
     }
 
-    const params = new URLSearchParams(url.split("?")[1]);
-    const token = params.get("token") || "";
+    const cookieToken = getCookieValue(request.headers.cookie, "token");
+    let userId = validateToken(cookieToken);
 
-    const userId = validateToken(token);
     if (!userId) {
         console.log("👤 Anonymous WebSocket user connected");
     } else {
-        console.log(`✅ Authenticated WebSocket user: ${userId}`);
+        console.log(`✅ Authenticated WebSocket user (cookie): ${userId}`);
     }
 
-    users.push({ userId, rooms: [], ws });
+    const conn: UserConnection = { userId, rooms: [], ws };
+    users.push(conn);
 
     /* ---------------------------------------------------------------------- */
     /*                              MESSAGE HANDLER                            */
@@ -90,6 +117,18 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
         }
 
         try {
+            if (parsed.type === "authenticate") {
+                const wsToken = typeof parsed.token === "string" ? parsed.token : "";
+                const verifiedUserId = validateToken(wsToken, "ws");
+                if (verifiedUserId) {
+                    userId = verifiedUserId;
+                    conn.userId = verifiedUserId;
+                    console.log(`✅ Authenticated WebSocket user (ticket): ${userId}`);
+                }
+                ws.send(JSON.stringify({ type: "authenticated", authenticated: Boolean(verifiedUserId) }));
+                return;
+            }
+
             const roomId: string = String(parsed.roomId); // ALWAYS STRING
 
             /* ------------------------------ JOIN ROOM ----------------------------- */

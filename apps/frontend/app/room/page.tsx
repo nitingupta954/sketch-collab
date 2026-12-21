@@ -9,13 +9,14 @@ import { DashboardHeader } from "./components/DashboardHeader";
 import { CreateRoomCard } from "./components/CreateRoomCard";
 import { RoomList, Room, User } from "./components/RoomList";
 import { LogoutModal } from "./components/LogoutModal";
+import { DeleteRoomModal } from "../components/DeleteRoomModal";
 import { useAuthStore } from "@/lib/store/authStore";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
-const fetchUserData = async (token: string) => {
+const fetchUserData = async () => {
   const response = await axios.get(`${HTTP_BACKEND}/me`, {
+    withCredentials: true,
     headers: {
-      Authorization: token,
       "Content-Type": "application/json",
     },
   });
@@ -26,35 +27,40 @@ const fetchUserData = async (token: string) => {
 export default function Dashboard() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { token, logout, isHydrated } = useAuthStore();
+  const { isAuthenticated, setUser, logout, isHydrated } = useAuthStore();
   
   const [searchQuery, setSearchQuery] = useState("");
   const [newRoomName, setNewRoomName] = useState("");
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [roomToDelete, setRoomToDelete] = useState<Room | null>(null);
 
   useEffect(() => {
-    if (isHydrated && !token) {
+    if (isHydrated && !isAuthenticated) {
       toast.error("Session expired. Please login again.");
       router.push("/signin");
     }
-  }, [token, isHydrated, router]);
+  }, [isAuthenticated, isHydrated, router]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["me"],
-    queryFn: () => {
-      const activeToken = token?.startsWith("Bearer ") ? token : `Bearer ${token}`;
-      return fetchUserData(activeToken!);
-    },
-    enabled: !!token,
+    queryFn: fetchUserData,
+    enabled: Boolean(isHydrated && isAuthenticated),
+    retry: false,
   });
+
+  useEffect(() => {
+    if (isError) {
+      setUser(null);
+      router.push("/signin");
+    }
+  }, [isError, setUser, router]);
 
   const createRoomMutation = useMutation({
     mutationFn: async (name: string) => {
-      const activeToken = token?.startsWith("Bearer ") ? token : `Bearer ${token}`;
       const response = await axios.post(
         `${HTTP_BACKEND}/room`,
         { name },
-        { headers: { Authorization: activeToken } }
+        { withCredentials: true }
       );
       return response.data;
     },
@@ -68,9 +74,34 @@ export default function Dashboard() {
     }
   });
 
-  const handleLogout = () => {
+  const deleteRoomMutation = useMutation({
+    mutationFn: async (roomId: string) => {
+      const response = await axios.delete(`${HTTP_BACKEND}/rooms/${roomId}`, {
+        withCredentials: true,
+      });
+      return response.data;
+    },
+    onSuccess: (_data, roomId) => {
+      queryClient.setQueryData(["me"], (old: any) => {
+        if (!old?.rooms) return old;
+        return {
+          ...old,
+          rooms: old.rooms.filter((r: Room) => r.id !== roomId),
+        };
+      });
+      queryClient.invalidateQueries({ queryKey: ["me"] });
+      setRoomToDelete(null);
+      toast.success("Room deleted");
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || "Failed to delete room");
+    },
+  });
+
+  const handleLogout = async () => {
     setShowLogoutModal(false);
-    logout();
+    await logout();
+    queryClient.clear();
     router.push("/signin");
     toast.success("Logged out successfully");
   };
@@ -131,6 +162,8 @@ export default function Dashboard() {
               filteredRooms={filteredRooms}
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
+              currentUserId={user?.id}
+              onDeleteRoom={setRoomToDelete}
             />
           )}
         </div>
@@ -140,6 +173,13 @@ export default function Dashboard() {
         showLogoutModal={showLogoutModal}
         setShowLogoutModal={setShowLogoutModal}
         handleLogout={handleLogout}
+      />
+
+      <DeleteRoomModal
+        room={roomToDelete}
+        isDeleting={deleteRoomMutation.isPending}
+        onClose={() => setRoomToDelete(null)}
+        onConfirm={(id) => deleteRoomMutation.mutate(id)}
       />
     </>
   );

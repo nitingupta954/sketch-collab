@@ -16,13 +16,13 @@ export function AuthPage({
   loading: boolean;
 }) {
   const router = useRouter();
-  const { token, isHydrated } = useAuthStore();
+  const { isAuthenticated, isHydrated } = useAuthStore();
 
   useEffect(() => {
-    if (isHydrated && token) {
+    if (isHydrated && isAuthenticated) {
       router.push("/room");
     }
-  }, [token, isHydrated, router]);
+  }, [isAuthenticated, isHydrated, router]);
 
   return (
     <div className="min-h-screen flex bg-background">

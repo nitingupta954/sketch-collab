@@ -16,10 +16,8 @@ export function Canvas({ roomId, socket }: { socket: WebSocket; roomId: string }
   // BLOCK USERS WHO ARE NOT ADMIN OR COLLABORATOR
   useEffect(() => {
     async function checkAccess() {
-      let token = localStorage.getItem("Authorization");
-      if (token && !token.startsWith("Bearer ")) token = `Bearer ${token}`;
       const res = await fetch(`${HTTP_BACKEND}/rooms/${roomId}/access`, {
-        headers: { Authorization: token || "" },
+        credentials: "include",
       });
 
       if (res.status === 403) {
@@ -28,9 +26,9 @@ export function Canvas({ roomId, socket }: { socket: WebSocket; roomId: string }
           try {
             const joinRes = await fetch(`${HTTP_BACKEND}/rooms/${roomId}/join`, {
               method: "POST",
+              credentials: "include",
               headers: {
                 "Content-Type": "application/json",
-                Authorization: token || "",
               },
               body: JSON.stringify({ passcode })
             });

@@ -19,9 +19,10 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
     try {
       const fetchedUser = await fetch(`${HTTP_BACKEND}/find-user`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
-      }).then((r) => r.json());
+      }).then((r) => (r.ok ? r.json() : null));
 
       if (!fetchedUser?.id) {
         toast.error(
@@ -31,15 +32,18 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
         );
         return;
       }
-      const token = localStorage.getItem("Authorization");
-      await fetch(`${HTTP_BACKEND}/rooms/${roomId}/collaborators`, {
+      const addRes = await fetch(`${HTTP_BACKEND}/rooms/${roomId}/collaborators`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ userId: fetchedUser.id, canEdit }),
       });
+      if (!addRes.ok) {
+        toast.error("Failed to add collaborator");
+        return;
+      }
       toast.success("Collaborator added!");
       setEmail("");
       onRefresh();
@@ -51,13 +55,11 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
   async function handlePasscodeUpdate(enabled: boolean) {
     setPasscodeLoading(true);
     try {
-      let token = localStorage.getItem("Authorization") || "";
-      if (token && !token.startsWith("Bearer ")) token = `Bearer ${token}`;
       const res = await fetch(`${HTTP_BACKEND}/rooms/${roomId}/passcode`, {
         method: "PATCH",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          Authorization: token,
         },
         body: JSON.stringify({ enabled }),
       });
@@ -77,15 +79,18 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
 
   async function handleRoleChange(personId: string, canEdit: boolean) {
     try {
-      const token = localStorage.getItem("Authorization");
-      await fetch(`${HTTP_BACKEND}/rooms/${roomId}/collaborators`, {
+      const res = await fetch(`${HTTP_BACKEND}/rooms/${roomId}/collaborators`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ userId: personId, canEdit }),
       });
+      if (!res.ok) {
+        toast.error("Failed to update role");
+        return;
+      }
       toast.success("Role updated!");
       onRefresh();
     } catch (err) {

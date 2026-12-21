@@ -3,10 +3,16 @@ import { prismaClient } from "@repo/db/client";
 import { signinSchema } from "@repo/common/types";
 import bcrypt from "bcryptjs";
 import Jwt from "jsonwebtoken";
+import { setAuthCookie, verifySameOrigin } from "@/lib/auth";
+
 const JWT_SECRET = process.env.JWT_SECRET as string;
 
 export async function POST(req: NextRequest) {
   try {
+    if (!verifySameOrigin(req)) {
+      return NextResponse.json({ message: "Cross-site request blocked" }, { status: 403 });
+    }
+
     const body = await req.json();
     const parseResult = signinSchema.safeParse(body);
     
@@ -26,16 +32,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: "Invalid credentials" }, { status: 401 });
     }
 
-    const token = Jwt.sign({ userId: user.id }, JWT_SECRET);
+    const token = Jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: "7d" });
 
-    const response = NextResponse.json({ user, token });
-    
-    response.cookies.set("token", token, {
-      httpOnly: false,
-      secure: false,
-      sameSite: "lax",
-      path: "/"
-    });
+    const { password: _password, ...safeUser } = user;
+    const response = NextResponse.json({ user: safeUser });
+    setAuthCookie(response, req, token);
 
     return response;
   } catch (error: any) {

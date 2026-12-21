@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
+import { useAuthStore } from '@/lib/store/authStore';
 
 const navLinks = [
   { label: 'Home', href: '/' },
@@ -17,12 +18,13 @@ export function Navbar() {
 
   const router = useRouter();
   const pathname = usePathname();
+  const { isAuthenticated, isHydrated } = useAuthStore();
 
   useEffect(() => {
-    if (pathname === '/' && localStorage.getItem("Authorization")) {
+    if (pathname === '/' && isHydrated && isAuthenticated) {
       router.push("/room");
     }
-  }, [pathname, router]);
+  }, [pathname, isHydrated, isAuthenticated, router]);
 
   useEffect(() => {
     const handleScroll = () => {

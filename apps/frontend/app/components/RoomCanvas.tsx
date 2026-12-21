@@ -2,12 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import { WS_URl, HTTP_BACKEND } from "@/config";
+import { useAuthStore } from "@/lib/store/authStore";
 import { Canvas } from "./Canvas";
 import { motion, AnimatePresence } from "framer-motion";
 import { Lock, Eye, EyeOff } from "lucide-react";
 
+function isSameSiteWebSocket(wsUrl: string): boolean {
+  try {
+    const parsed = new URL(wsUrl, window.location.origin);
+    return parsed.hostname === window.location.hostname;
+  } catch {
+    return false;
+  }
+}
+
 export default function RoomCanvas({ roomId }: { roomId: string }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { isAuthenticated, isHydrated } = useAuthStore();
   const [socket, setSocket] = useState<WebSocket | null>(null);
 
   // Passcode gate & error state
@@ -19,22 +29,50 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
   const [passcodeError, setPasscodeError] = useState("");
   const [passcodeLoading, setPasscodeLoading] = useState(false);
 
-  // Hold a ref to the WS so we can re-use it after passcode is submitted
+  // Hold a ref to the WS so we can re-use/close it cleanly across reconnects
   const wsRef = useRef<WebSocket | null>(null);
 
-  function connectAndJoin() {
-    const token = localStorage.getItem("Authorization") || "";
-    const ws = new WebSocket(`${WS_URl}?token=${token}`);
+  function openRoomConnection(isDisposed?: () => boolean) {
+    const ws = new WebSocket(WS_URl);
     wsRef.current = ws;
 
-    ws.onopen = () => {
-      console.log(`🎉 Connected. Joining room: ${roomId}`);
-      ws.send(JSON.stringify({ type: "join_room", roomId }));
+    ws.onopen = async () => {
+      if (isDisposed?.() || ws.readyState !== WebSocket.OPEN) return;
+
+      const authenticated = useAuthStore.getState().isAuthenticated;
+      if (!isSameSiteWebSocket(WS_URl) && authenticated) {
+        try {
+          const ticketRes = await fetch(`${HTTP_BACKEND}/ws-token`, {
+            credentials: "include",
+            cache: "no-store",
+          });
+          if (isDisposed?.() || ws.readyState !== WebSocket.OPEN) return;
+          const ticketData = ticketRes.ok ? await ticketRes.json() : null;
+          if (ticketData?.token) {
+            ws.send(JSON.stringify({ type: "authenticate", token: ticketData.token }));
+            return;
+          }
+        } catch {
+          // Fall through and attempt join_room directly
+        }
+      }
+
+      if (ws.readyState === WebSocket.OPEN && !isDisposed?.()) {
+        ws.send(JSON.stringify({ type: "join_room", roomId }));
+      }
     };
 
     ws.onmessage = (event) => {
+      if (isDisposed?.()) return;
       try {
         const data = JSON.parse(event.data);
+
+        if (data.type === "authenticated") {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "join_room", roomId }));
+          }
+          return;
+        }
 
         // ✅ Server confirmed we're in — show the canvas
         if (data.type === "join_success") {
@@ -49,7 +87,7 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
           typeof data.message === "string" &&
           data.message.toLowerCase().includes("passcode")
         ) {
-          setHasAuthToken(Boolean(localStorage.getItem("Authorization")));
+          setHasAuthToken(useAuthStore.getState().isAuthenticated);
           setNeedsPasscode(true);
           ws.close();
           return;
@@ -63,17 +101,18 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
     };
 
     ws.onerror = (err) => console.error("❌ WebSocket Error:", err);
-
-    return () => {
-      wsRef.current?.close();
-    };
   }
 
   useEffect(() => {
-    if (!roomId) return;
-    return connectAndJoin();
+    if (!roomId || !isHydrated) return;
+    let disposed = false;
+    openRoomConnection(() => disposed);
+    return () => {
+      disposed = true;
+      wsRef.current?.close();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId]);
+  }, [roomId, isHydrated, isAuthenticated]);
 
   async function handlePasscodeSubmit() {
     if (!passcode.trim()) {
@@ -83,12 +122,11 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
     setPasscodeLoading(true);
     setPasscodeError("");
     try {
-      const token = localStorage.getItem("Authorization") || "";
       const res = await fetch(`${HTTP_BACKEND}/rooms/${roomId}/join`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ passcode }),
       });
@@ -104,24 +142,7 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
       wsRef.current?.close();
       setNeedsPasscode(false);
       setPasscode("");
-
-      const ws = new WebSocket(`${WS_URl}?token=${token}`);
-      wsRef.current = ws;
-      ws.onopen = () => {
-        ws.send(JSON.stringify({ type: "join_room", roomId }));
-      };
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === "join_success") {
-            setSocket(ws);
-          } else if (data.type === "error" && typeof data.message === "string") {
-            setJoinError(data.message);
-            ws.close();
-          }
-        } catch {}
-      };
-      ws.onerror = (err) => console.error("❌ WebSocket Error:", err);
+      openRoomConnection();
     } catch {
       setPasscodeError("Something went wrong. Please try again.");
     } finally {

@@ -1,12 +1,13 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Search, LayoutGrid, List, ArrowRight, Presentation, Lightbulb, Rocket, Star, Folder } from 'lucide-react';
+import { Search, LayoutGrid, List, ArrowRight, Presentation, Lightbulb, Rocket, Star, Folder, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 export interface Room {
   id: string;
   slug: string;
   name?: string;
+  adminId?: string;
   createdAt?: string;
   admin?: User;
   collaborators?: { user: User }[];
@@ -48,9 +49,17 @@ interface RoomListProps {
   filteredRooms: Room[];
   searchQuery: string;
   setSearchQuery: (query: string) => void;
+  currentUserId?: string;
+  onDeleteRoom?: (room: Room) => void;
 }
 
-export function RoomList({ filteredRooms, searchQuery, setSearchQuery }: RoomListProps) {
+export function RoomList({
+  filteredRooms,
+  searchQuery,
+  setSearchQuery,
+  currentUserId,
+  onDeleteRoom,
+}: RoomListProps) {
   const router = useRouter();
 
   const getAvatarColor = (id: string) => {
@@ -100,6 +109,7 @@ export function RoomList({ filteredRooms, searchQuery, setSearchQuery }: RoomLis
             const color = colors[index % colors.length];
             const roomUsers = room.admin ? [room.admin, ...(room.collaborators || []).map(c => c.user)] : [];
             const uniqueRoomUsers = Array.from(new Map(roomUsers.map(u => [u.id, u])).values());
+            const isOwner = Boolean(currentUserId && (room.adminId || room.admin?.id) === currentUserId);
             
             return (
               <motion.div
@@ -115,12 +125,19 @@ export function RoomList({ filteredRooms, searchQuery, setSearchQuery }: RoomLis
                     <Icon size={20} />
                   </div>
                   <div>
-                    <h4 className="font-bold text-gray-900 mb-0.5 group-hover:text-primary transition-colors">{room.name || room.slug}</h4>
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <h4 className="font-bold text-gray-900 group-hover:text-primary transition-colors">{room.name || room.slug}</h4>
+                      {currentUserId && !isOwner && (
+                        <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                          Shared
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-gray-500">Created {timeAgo(room.createdAt)}</p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-8">
+                <div className="flex items-center gap-4 sm:gap-6">
                   {/* Real Avatar Stack */}
                   <div className="hidden sm:flex items-center -space-x-2">
                     {uniqueRoomUsers.slice(0, 3).map((u, i) => (
@@ -135,11 +152,27 @@ export function RoomList({ filteredRooms, searchQuery, setSearchQuery }: RoomLis
                     )}
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <button className="px-4 py-2 rounded-xl bg-indigo-50 text-primary text-sm font-semibold flex items-center gap-1.5 group-hover:bg-primary group-hover:text-white transition-colors">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="px-4 py-2 rounded-xl bg-indigo-50 text-primary text-sm font-semibold flex items-center gap-1.5 group-hover:bg-primary group-hover:text-white transition-colors"
+                    >
                       Open <ArrowRight size={14} />
                     </button>
-                    
+                    {isOwner && onDeleteRoom && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteRoom(room);
+                        }}
+                        title="Delete room"
+                        aria-label={`Delete ${room.name || room.slug}`}
+                        className="p-2 rounded-xl border border-transparent text-gray-400 hover:text-red-600 hover:bg-red-50 hover:border-red-100 transition-colors"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
               </motion.div>

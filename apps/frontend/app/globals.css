@@ -10,6 +10,17 @@
   body {
     @apply antialiased bg-background text-foreground;
   }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(4px);
+  }
 }
 
 @layer utilities {

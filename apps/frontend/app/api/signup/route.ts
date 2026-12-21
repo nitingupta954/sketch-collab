@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { prismaClient } from "@repo/db/client";
 import { CreateUserSchema } from "@repo/common/types";
 import bcrypt from "bcryptjs";
+import { verifySameOrigin } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
+    if (!verifySameOrigin(req)) {
+      return NextResponse.json({ message: "Cross-site request blocked" }, { status: 403 });
+    }
     const body = await req.json();
     const parseResult = CreateUserSchema.safeParse(body);
     

@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prismaClient } from "@repo/db/client";
+import { authenticate } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
+    const callerId = authenticate(req);
+    if (!callerId) {
+      return NextResponse.json({ message: "Unauthorized" }, { status: 403 });
+    }
     const body = await req.json();
     const { email } = body;
 
