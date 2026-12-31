@@ -18,7 +18,7 @@ Sketch Collab allows multiple users to sketch, brainstorm, and design together i
 ### ⚡ Real-Time Collaboration
 - **Low Latency:** WebSocket-powered live drawing synchronization  
 - **Rooms & Access Control:** Multi-user rooms with Admin and Collaborator roles
-- **Security:** JWT-authenticated WebSocket connections  
+- **Security:** httpOnly session cookies, passcode-protected rooms, and authenticated WebSocket connections  
 - **Extensibility:** Cursor-based interactions (optional extension)
 
 ### 🗄️ Reliable Persistence
@@ -119,6 +119,9 @@ DATABASE_URL="postgresql://user:password@localhost:5432/SketchCollab?schema=publ
 
 # The secret key for signing JWT tokens
 JWT_SECRET="your-super-secret-jwt-key"
+
+# WebSocket server only: comma-separated origins allowed to connect
+ALLOWED_ORIGINS="http://localhost:8000"
 ```
 
 ---
@@ -181,10 +184,22 @@ docker compose up --build
 
 ## 💬 WebSocket Communication Protocol
 
-The WebSocket server expects a `token` in the connection query string for JWT authentication:
-`ws://localhost:8088?token=YOUR_JWT_TOKEN`
+The session JWT lives in an httpOnly cookie and is never put in the URL. The server identifies a socket in one of two ways:
+
+- **Same host (local dev):** the browser sends the `token` cookie with the WebSocket handshake.
+- **Different hosts (e.g. Vercel + Render):** the client fetches a 60-second ticket from `GET /api/ws-token` and sends it as the first message.
+
+Set `ALLOWED_ORIGINS` on the WebSocket server in production so other websites cannot open sockets to it.
 
 ### Events
+
+#### Authenticate (only when the hosts differ)
+```json
+{
+  "type": "authenticate",
+  "token": "ticket-from-/api/ws-token"
+}
+```
 
 #### Join Room
 Sent by the client when they navigate to a specific canvas room. Validates user permissions.

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prismaClient } from "@repo/db/client";
 import { authenticate } from "@/lib/auth";
+import { generatePasscode } from "@/lib/passcode";
 
 export async function PATCH(
   req: NextRequest,
@@ -26,9 +27,7 @@ export async function PATCH(
     const body = await req.json().catch(() => ({}));
     const enabled = typeof body.enabled === "boolean" ? body.enabled : true;
 
-    const nextPasscode = enabled
-      ? Math.random().toString(36).substring(2, 8).toUpperCase()
-      : "";
+    const nextPasscode = enabled ? generatePasscode() : "";
 
     const updated = await prismaClient.room.update({
       where: { id: roomId },

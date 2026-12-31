@@ -10,3 +10,6 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      # Comma-separated site origins allowed to open a WebSocket, e.g. https://your-app.vercel.app
+      - key: ALLOWED_ORIGINS
+        sync: false

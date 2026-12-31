@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prismaClient } from "@repo/db/client";
+import { authenticate } from "@/lib/auth";
+import { getRoomAccess } from "@/lib/roomAccess";
 export const dynamic = 'force-dynamic';
 
 export async function GET(
@@ -8,6 +10,11 @@ export async function GET(
 ) {
   try {
     const { roomId } = await params;
+    const access = await getRoomAccess({ id: roomId }, authenticate(req));
+    if (!access.ok) {
+      return NextResponse.json({ message: access.message }, { status: access.status });
+    }
+
     const messages = await prismaClient.chat.findMany({
       where: { roomId },
       orderBy: { createdAt: "asc" },

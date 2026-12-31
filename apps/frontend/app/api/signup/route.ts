@@ -39,7 +39,6 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({
       message: "An error occurred while creating the user",
-      error: error.message || "Unknown error",
     }, { status: 500 });
   }
 }

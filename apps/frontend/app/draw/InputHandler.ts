@@ -4,7 +4,8 @@ import { genId } from "./utils";
 
 export interface InputCallbacks {
   getView: () => { panX: number; panY: number; scale: number };
-  setView: (view: { panX: number; panY: number; scale: number }) => void;
+  /** `focal` (client coordinates) stays fixed on screen while the scale changes. */
+  setView: (view: Partial<{ panX: number; panY: number; scale: number }>, focal?: { x: number; y: number }) => void;
   getTool: () => Tool;
   getColor: () => string;
   getCanEdit: () => boolean;
@@ -17,8 +18,6 @@ export interface InputCallbacks {
   startImagePlacement: (worldX: number, worldY: number) => void;
   toWorld: (screenX: number, screenY: number) => { x: number; y: number };
   deleteSelected: () => void;
-  undo: () => void;
-  redo: () => void;
 }
 
 export class InputHandler {
@@ -35,6 +34,7 @@ export class InputHandler {
   private touchStartDist = 0;
   private touchStartScale = 1;
   private isTwoFingerPan = false;
+  private lastTouch = { x: 0, y: 0 };
 
   public isSpacePressed = false;
 
@@ -109,9 +109,8 @@ export class InputHandler {
 
     if (this.isPanning) {
       this.callbacks.setView({
-        ...view,
-        panX: view.panX + (e.movementX * window.devicePixelRatio) / view.scale,
-        panY: view.panY + (e.movementY * window.devicePixelRatio) / view.scale,
+        panX: view.panX + e.movementX,
+        panY: view.panY + e.movementY,
       });
       return;
     }
@@ -256,26 +255,14 @@ export class InputHandler {
     
     if (e.ctrlKey || e.metaKey) {
       const delta = e.deltaY * -0.01;
-      const rect = this.canvas.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
-
-      let newScale = view.scale * (1 + delta);
-      newScale = Math.min(Math.max(newScale, 0.1), 5);
-
-      const dx = (mouseX / view.scale) - (mouseX / newScale);
-      const dy = (mouseY / view.scale) - (mouseY / newScale);
-
-      this.callbacks.setView({
-        scale: newScale,
-        panX: view.panX - dx,
-        panY: view.panY - dy,
-      });
+      this.callbacks.setView(
+        { scale: view.scale * (1 + delta) },
+        { x: e.clientX, y: e.clientY }
+      );
     } else {
       this.callbacks.setView({
-        ...view,
-        panX: view.panX - (e.deltaX / view.scale),
-        panY: view.panY - (e.deltaY / view.scale),
+        panX: view.panX - e.deltaX,
+        panY: view.panY - e.deltaY,
       });
     }
   };
@@ -297,6 +284,7 @@ export class InputHandler {
       return;
     }
     if (e.touches.length === 1 && !this.isTwoFingerPan) {
+      this.lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
       this.mouseDownHandler(e.touches[0] as any);
     }
   };
@@ -307,26 +295,26 @@ export class InputHandler {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      const view = this.callbacks.getView();
-      
-      let newScale = this.touchStartScale * (dist / this.touchStartDist);
-      newScale = Math.min(Math.max(newScale, 0.1), 5);
-      
-      this.callbacks.setView({
-        ...view,
-        scale: newScale,
-      });
+
+      this.callbacks.setView(
+        { scale: this.touchStartScale * (dist / this.touchStartDist) },
+        {
+          x: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+          y: (e.touches[0].clientY + e.touches[1].clientY) / 2,
+        }
+      );
       return;
     }
     if (e.touches.length === 1 && !this.isTwoFingerPan) {
-      // Simulate movementX/Y for panning
+      // Touch events have no movementX/Y, so derive them from the previous position
       const touch = e.touches[0];
       const moveEvent = {
         clientX: touch.clientX,
         clientY: touch.clientY,
-        movementX: 0, // In full implementation, track previous touch pos
-        movementY: 0
+        movementX: touch.clientX - this.lastTouch.x,
+        movementY: touch.clientY - this.lastTouch.y
       };
+      this.lastTouch = { x: touch.clientX, y: touch.clientY };
       this.mouseMoveHandler(moveEvent as any);
     }
   };
@@ -375,13 +363,8 @@ export class InputHandler {
 
     if (e.key === "Backspace" || e.key === "Delete") {
       this.callbacks.deleteSelected();
-    } else if (e.key === "z" && (e.ctrlKey || e.metaKey)) {
-      if (e.shiftKey) {
-        this.callbacks.redo();
-      } else {
-        this.callbacks.undo();
-      }
     }
+    // Undo/redo shortcuts live in Canvas.tsx; handling them here too undid two steps per key press.
   };
 
   private keyUpHandler = (e: KeyboardEvent) => {

@@ -103,7 +103,7 @@ export class Game {
 
     this.inputHandler = new InputHandler(this.canvas, {
       getView: () => this.viewManager.getView(),
-      setView: (v) => { this.viewManager.applyView(v); },
+      setView: (v, focal) => { this.viewManager.applyView(v, focal); },
       getTool: () => this.selectedTool,
       getColor: () => this.selectedColor,
       getCanEdit: () => this.canEdit,
@@ -137,8 +137,6 @@ export class Game {
           this.clearCanvas();
         }
       },
-      undo: () => this.undo(),
-      redo: () => this.redo(),
     });
     this.inputHandler.init();
     this.init();

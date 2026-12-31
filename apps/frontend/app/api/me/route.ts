@@ -46,6 +46,7 @@ export async function GET(req: NextRequest) {
 
     const sanitizeRoom = (room: any) => ({
       ...room,
+      passcode: room.adminId === userId ? room.passcode : "",
       admin: sanitizeUser(room.admin),
       collaborators: (room.collaborators || []).map((c: any) => ({
         ...c,
@@ -53,7 +54,8 @@ export async function GET(req: NextRequest) {
       })),
     });
 
-    const { password, ...userWithoutPassword } = user;
+    // Leave the nested relations out: they hold other users' raw rows, including password hashes.
+    const { password, rooms: _rooms, collaborators: _collaborators, ...safeUser } = user;
 
     const allRooms = [
       ...user.rooms,
@@ -62,9 +64,9 @@ export async function GET(req: NextRequest) {
     const uniqueRooms = Array.from(new Map(allRooms.map((r: any) => [r.id, r])).values())
       .map(sanitizeRoom);
 
-    return NextResponse.json({ user: userWithoutPassword, rooms: uniqueRooms });
+    return NextResponse.json({ user: safeUser, rooms: uniqueRooms });
   } catch (error: any) {
     console.error("Error fetching user details:", error);
-    return NextResponse.json({ message: "Internal server error", error: error.message }, { status: 500 });
+    return NextResponse.json({ message: "Internal server error" }, { status: 500 });
   }
 }

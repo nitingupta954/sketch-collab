@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prismaClient } from "@repo/db/client";
 import { CreateRoomSchema } from "@repo/common/types";
 import { authenticate } from "@/lib/auth";
+import { generatePasscode } from "@/lib/passcode";
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
       existingRoom = await prismaClient.room.findUnique({ where: { slug } });
     }
 
-    const passcode = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const passcode = generatePasscode();
 
     const room = await prismaClient.room.create({
       data: {
@@ -49,6 +50,6 @@ export async function POST(req: NextRequest) {
     if (error.code === "P2002") {
       return NextResponse.json({ message: "Room with this name already exists" }, { status: 400 });
     }
-    return NextResponse.json({ message: "Internal Server Error", error: error.message }, { status: 500 });
+    return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });
   }
 }

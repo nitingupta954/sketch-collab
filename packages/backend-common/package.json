@@ -10,7 +10,8 @@
   },
 
   "exports": {
-    "./config": "./dist/index.js"
+    "./config": "./dist/index.js",
+    "./ws": "./dist/wsMessages.js"
   },
 
   "devDependencies": {

@@ -2,6 +2,7 @@ import http from "http";
 import { WebSocketServer, WebSocket, RawData } from "ws";
 import jwt from "jsonwebtoken";
 import { JWT_SECRET } from "@repo/backend-common/config";
+import { clientMessageSchema } from "@repo/backend-common/ws";
 import { prismaClient } from "@repo/db/client";
 
 const PORT = Number(process.env.PORT) || 8088;
@@ -25,7 +26,11 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ error: "Not found" }));
 });
 
-const wss = new WebSocketServer({ server });
+// Images travel as base64 inside a message, so the cap is generous but far below the 100 MiB default.
+const MAX_PAYLOAD_BYTES = 10 * 1024 * 1024;
+const HEARTBEAT_MS = 25000;
+
+const wss = new WebSocketServer({ server, maxPayload: MAX_PAYLOAD_BYTES });
 
 interface UserConnection {
     ws: WebSocket;
@@ -89,6 +94,12 @@ function validateToken(token: string, requiredPurpose?: "ws"): string | null {
 wss.on("connection", async function connection(ws: WebSocket, request) {
     console.log("🌐 Incoming WebSocket connection...");
 
+    // Must be attached first: without a listener, one malformed or oversized frame
+    // is an uncaught "error" event and takes the whole process down.
+    ws.on("error", (err) => {
+        console.warn("⚠️ WebSocket client error:", err.message);
+    });
+
     const origin = request.headers.origin;
     if (ALLOWED_ORIGINS.length > 0 && (!origin || !ALLOWED_ORIGINS.includes(origin))) {
         ws.close(1008, "Origin not allowed");
@@ -112,19 +123,25 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
     /* ---------------------------------------------------------------------- */
 
     ws.on("message", async (data: RawData) => {
-        let parsed;
+        let json: unknown;
         try {
-            parsed = JSON.parse(data.toString());
+            json = JSON.parse(data.toString());
         } catch (err) {
             console.error("❌ WebSocket JSON Parsing Error:", err);
             ws.send(JSON.stringify({ type: "error", message: "Invalid JSON format" }));
             return;
         }
 
+        const result = clientMessageSchema.safeParse(json);
+        if (!result.success) {
+            ws.send(JSON.stringify({ type: "error", message: "Invalid message" }));
+            return;
+        }
+        const parsed = result.data;
+
         try {
             if (parsed.type === "authenticate") {
-                const wsToken = typeof parsed.token === "string" ? parsed.token : "";
-                const verifiedUserId = validateToken(wsToken, "ws");
+                const verifiedUserId = validateToken(parsed.token, "ws");
                 if (verifiedUserId) {
                     userId = verifiedUserId;
                     conn.userId = verifiedUserId;
@@ -134,7 +151,7 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
                 return;
             }
 
-            const roomId: string = String(parsed.roomId); // ALWAYS STRING
+            const { roomId } = parsed;
 
             /* ------------------------------ JOIN ROOM ----------------------------- */
             if (parsed.type === "join_room") {
@@ -271,11 +288,21 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
     /*                         HEARTBEAT KEEP ALIVE                            */
     /* ---------------------------------------------------------------------- */
 
+    // Protocol-level ping: keeps proxies from closing idle sockets, and browsers answer
+    // with a pong automatically, so a missing pong means the client is gone.
+    let isAlive = true;
+    ws.on("pong", () => {
+        isAlive = true;
+    });
+
     const keepAlive = setInterval(() => {
-        if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "ping" }));
+        if (!isAlive) {
+            ws.terminate();
+            return;
         }
-    }, 25000);
+        isAlive = false;
+        ws.ping();
+    }, HEARTBEAT_MS);
 
     ws.on("close", () => clearInterval(keepAlive));
 });

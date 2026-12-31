@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prismaClient } from "@repo/db/client";
 import { authenticate } from "@/lib/auth";
+import { getRoomAccess } from "@/lib/roomAccess";
 
 export async function GET(
   req: NextRequest,
@@ -13,6 +14,11 @@ export async function GET(
     }
 
     const { roomId } = await params;
+    const access = await getRoomAccess({ id: roomId }, userId);
+    if (!access.ok) {
+      return NextResponse.json({ message: access.message }, { status: access.status });
+    }
+
     const room = await prismaClient.room.findUnique({
       where: { id: roomId },
       include: {

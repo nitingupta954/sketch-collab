@@ -8,6 +8,7 @@ services:
       PORT: 8088
       DATABASE_URL: ${DOCKER_DATABASE_URL:-${DATABASE_URL}}
       JWT_SECRET: ${JWT_SECRET}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8000}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
