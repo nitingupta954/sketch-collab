@@ -128,7 +128,7 @@ export class Game {
       startImagePlacement: (x, y) => this.toolManager.startImagePlacement(x, y),
       toWorld: (sx, sy) => this.viewManager.toWorld(sx, sy),
       deleteSelected: () => {
-        if (this.selectedShapes.length > 0) {
+        if (this.canEdit && this.selectedShapes.length > 0) {
           const ids = this.selectedShapes.map(s => s.id);
           this.existingShapes = this.existingShapes.filter(s => !ids.includes(s.id));
           this.historyPush({ type: "erase", shapes: this.selectedShapes });

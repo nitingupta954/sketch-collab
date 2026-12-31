@@ -30,5 +30,6 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("authenticate"), token: z.string() }),
   z.object({ type: z.literal("join_room"), roomId: id }),
   z.object({ type: z.literal("leave_room"), roomId: id }),
+  z.object({ type: z.literal("permission_changed"), roomId: id, userId: id }),
   z.object({ type: z.literal("chat"), roomId: id, message: drawMessageSchema }),
 ]);

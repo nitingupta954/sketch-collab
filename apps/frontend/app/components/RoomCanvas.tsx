@@ -35,6 +35,7 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
   function openRoomConnection(isDisposed?: () => boolean) {
     const ws = new WebSocket(WS_URl);
     wsRef.current = ws;
+    let joined = false;
 
     ws.onopen = async () => {
       if (isDisposed?.() || ws.readyState !== WebSocket.OPEN) return;
@@ -83,10 +84,14 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
 
         // ✅ Server confirmed we're in — show the canvas
         if (data.type === "join_success") {
+          joined = true;
           setJoinError("");
           setSocket(ws);
           return;
         }
+
+        // Once inside, a rejected action must not end the session: Canvas handles it.
+        if (joined && data.type === "error" && data.message !== "Room not found") return;
 
         // 🔒 Server rejected: room needs a passcode and we're not a collaborator
         if (

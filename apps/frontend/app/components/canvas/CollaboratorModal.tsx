@@ -5,13 +5,20 @@ import toast from "react-hot-toast";
 import { HTTP_BACKEND } from "@/config";
 import { getAvatarColor, SELF_COLOR } from "./utils";
 
-export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh }: { show: boolean, onClose: () => void, roomId: string, room: any, user: any, onRefresh: () => void }) {
+export function CollaboratorModal({ show, onClose, roomId, socket, room, user, onRefresh }: { show: boolean, onClose: () => void, roomId: string, socket: WebSocket, room: any, user: any, onRefresh: () => void }) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [passcodeLoading, setPasscodeLoading] = useState(false);
   const [canEdit, setCanEdit] = useState(true);
 
   const isOwner = room?.admin?.id === user?.id;
+
+  // Tell the WS server, which pushes the new role to that person's open board
+  function notifyPermissionChanged(userId: string) {
+    if (socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "permission_changed", roomId, userId }));
+    }
+  }
 
   async function handleAdd() {
     if (!email.trim()) return toast.error("Please enter an email");
@@ -44,6 +51,7 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
         toast.error("Failed to add collaborator");
         return;
       }
+      notifyPermissionChanged(fetchedUser.id);
       toast.success("Collaborator added!");
       setEmail("");
       onRefresh();
@@ -91,6 +99,7 @@ export function CollaboratorModal({ show, onClose, roomId, room, user, onRefresh
         toast.error("Failed to update role");
         return;
       }
+      notifyPermissionChanged(personId);
       toast.success("Role updated!");
       onRefresh();
     } catch (err) {

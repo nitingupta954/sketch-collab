@@ -56,6 +56,33 @@ export function Canvas({ roomId, socket }: { socket: WebSocket; roomId: string }
     checkAccess();
   }, [roomId]);
 
+  // Apply role changes made by the owner while this board is open, without a reload
+  useEffect(() => {
+    if (!game) return;
+    function handleMessage(event: MessageEvent) {
+      let data;
+      try {
+        data = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+
+      if (data.type === "permission_updated" && data.roomId === roomId) {
+        setCanEdit(data.canEdit);
+        toast.success(data.canEdit ? "You can now edit this board" : "You now have view-only access", { id: "permission" });
+        // Drop anything half-finished locally that the server will no longer accept
+        if (!data.canEdit) game?.init();
+      } else if (data.type === "error" && typeof data.message === "string" && data.message !== "Room not found") {
+        toast.error(data.message, { id: "ws-error" });
+        // The change was applied optimistically but not saved, so go back to the saved board
+        if (data.message.includes("permission to edit")) setCanEdit(false);
+        game?.init();
+      }
+    }
+    socket.addEventListener("message", handleMessage);
+    return () => socket.removeEventListener("message", handleMessage);
+  }, [socket, roomId, game]);
+
   useEffect(() => {
     game?.setCanEdit(canEdit);
     game?.setTool(selectedTool);
@@ -94,6 +121,7 @@ export function Canvas({ roomId, socket }: { socket: WebSocket; roomId: string }
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
+        if (!canEdit) return;
         if (e.shiftKey) {
           game?.redo();
         } else {
@@ -103,7 +131,7 @@ export function Canvas({ roomId, socket }: { socket: WebSocket; roomId: string }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [game]);
+  }, [game, canEdit]);
 
   return (
     <div className="h-screen w-screen relative overflow-hidden bg-[#FDFDFE] font-sans">
@@ -121,7 +149,7 @@ export function Canvas({ roomId, socket }: { socket: WebSocket; roomId: string }
       />
 
       {/* Top Navbar */}
-      <Topbar roomId={roomId} />
+      <Topbar roomId={roomId} socket={socket} />
 
       {/* Floating Drawing Toolbar */}
       <FloatingToolbar selectedTool={selectedTool} setSelectedTool={setSelectedTool} canEdit={canEdit} game={game} />

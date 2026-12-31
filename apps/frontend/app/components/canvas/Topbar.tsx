@@ -8,7 +8,7 @@ import { getAvatarColor, SELF_COLOR } from "./utils";
 import { CollaboratorModal } from "./CollaboratorModal";
 import { DeleteRoomModal } from "../DeleteRoomModal";
 
-export function Topbar({ roomId }: { roomId: string }) {
+export function Topbar({ roomId, socket }: { roomId: string; socket: WebSocket }) {
   const router = useRouter();
   const [showModal, setShowModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -175,6 +175,7 @@ export function Topbar({ roomId }: { roomId: string }) {
         show={showModal} 
         onClose={() => setShowModal(false)} 
         roomId={roomId} 
+        socket={socket}
         room={room} 
         user={user}
         onRefresh={fetchRoomData} 

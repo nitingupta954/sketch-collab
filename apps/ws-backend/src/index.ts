@@ -201,6 +201,33 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
                 return;
             }
 
+            /* ------------------------- PERMISSION CHANGED -------------------------- */
+            // The owner's client sends this after the REST API saved a new role. It is only a
+            // hint: the value sent on comes from the DB, and only the owner may trigger it.
+            if (parsed.type === "permission_changed") {
+                const targetUserId = parsed.userId;
+                const room = await prismaClient.room.findUnique({ where: { id: roomId } });
+                if (!userId || room?.adminId !== userId) {
+                    ws.send(JSON.stringify({ type: "error", message: "Only the room owner can change permissions" }));
+                    return;
+                }
+
+                const collaborator = await prismaClient.collaborator.findUnique({
+                    where: { roomId_userId: { roomId, userId: targetUserId } }
+                });
+                const update = JSON.stringify({
+                    type: "permission_updated",
+                    roomId,
+                    canEdit: collaborator?.canEdit ?? false
+                });
+                users.forEach((u) => {
+                    if (u.userId === targetUserId && u.rooms.includes(roomId)) {
+                        u.ws.send(update);
+                    }
+                });
+                return;
+            }
+
             /* ------------------------------- DRAW / CHAT --------------------------- */
             if (parsed.type === "chat") {
                 const { message } = parsed;

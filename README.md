@@ -220,6 +220,16 @@ Drawing strokes and actions are serialized and sent over the `chat` event type.
 }
 ```
 
+#### Permission Changed
+Sent by the owner's client after changing someone's role. The server re-reads the role from the database and sends `{"type": "permission_updated", "roomId": "...", "canEdit": true}` to that user's open boards.
+```json
+{
+  "type": "permission_changed",
+  "roomId": "room-uuid",
+  "userId": "user-uuid"
+}
+```
+
 #### Leave Room
 ```json
 {

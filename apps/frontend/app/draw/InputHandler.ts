@@ -338,6 +338,7 @@ export class InputHandler {
 
   // Double Click
   private doubleClickHandler = (e: MouseEvent) => {
+    if (!this.callbacks.getCanEdit()) return;
     const { x, y } = this.getMouseCoords(e);
     const selectionMgr = this.callbacks.getSelectionManager();
     const selectedShapes = selectionMgr.get();
