@@ -17,7 +17,7 @@ export async function GET(
 
     const messages = await prismaClient.chat.findMany({
       where: { roomId },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
 
     return NextResponse.json({ messages });

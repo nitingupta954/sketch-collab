@@ -28,8 +28,8 @@ export function GettingStarted() {
             <div className="absolute -top-4 -left-4 w-12 h-12 bg-primary text-primary-foreground rounded-full flex items-center justify-center font-bold text-xl shadow-lg z-10">2</div>
             <Card className="h-full pt-8">
               <h3 className="font-bold text-lg mb-4">Run Migrations</h3>
-              <p className="text-muted-foreground text-sm mb-4">Push the Prisma schema to the running database.</p>
-              <CodeBlock code="pnpm --filter @repo/db prisma db push" language="bash" />
+              <p className="text-muted-foreground text-sm mb-4">Apply the database migrations to the running database.</p>
+              <CodeBlock code="npm run migrate -w @repo/db" language="bash" />
             </Card>
           </div>
 

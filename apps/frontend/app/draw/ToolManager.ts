@@ -1,5 +1,9 @@
 import { Shape, Tool, Theme } from "./types";
 import { genId } from "./utils";
+import toast from "react-hot-toast";
+
+// The WebSocket server closes connections that send more than 10 MiB in one message
+const MAX_IMAGE_CHARS = 10_000_000;
 
 export interface ToolCallbacks {
   getExistingShapes: () => Shape[];
@@ -221,6 +225,10 @@ export class ToolManager {
       const reader = new FileReader();
       reader.onload = () => {
         const src = reader.result as string;
+        if (src.length > MAX_IMAGE_CHARS) {
+          toast.error("This image is too large. Please use one under 7 MB.");
+          return;
+        }
         const img = new window.Image();
         img.onload = () => {
           const maxDim = 300;

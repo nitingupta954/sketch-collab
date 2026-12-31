@@ -54,7 +54,8 @@ export function Canvas({ roomId, socket }: { socket: WebSocket; roomId: string }
       }
     }
     checkAccess();
-  }, [roomId]);
+    // Runs again after a reconnect, since a role change may have been missed while offline
+  }, [roomId, socket]);
 
   // Apply role changes made by the owner while this board is open, without a reload
   useEffect(() => {
@@ -91,10 +92,15 @@ export function Canvas({ roomId, socket }: { socket: WebSocket; roomId: string }
   useEffect(() => {
     if (!canvasRef.current) return;
 
-    const g = new Game(canvasRef.current, roomId, socket);
+    const g = new Game(canvasRef.current, roomId);
     setGame(g);
     return () => g.destroy();
-  }, [canvasRef, roomId, socket]);
+  }, [canvasRef, roomId]);
+
+  // A reconnect only swaps the socket, so undo history, zoom and unsaved edits survive it
+  useEffect(() => {
+    game?.setSocket(socket);
+  }, [game, socket]);
 
   useEffect(() => {
     function handleResize() {

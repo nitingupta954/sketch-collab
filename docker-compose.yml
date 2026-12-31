@@ -9,6 +9,8 @@ services:
       DATABASE_URL: ${DOCKER_DATABASE_URL:-${DATABASE_URL}}
       JWT_SECRET: ${JWT_SECRET}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8000}
+      # Needed only when running more than one WebSocket server
+      REDIS_URL: ${REDIS_URL:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

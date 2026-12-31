@@ -7,6 +7,8 @@ import { Canvas } from "./Canvas";
 import { motion, AnimatePresence } from "framer-motion";
 import { Lock, Eye, EyeOff } from "lucide-react";
 
+const MAX_RECONNECT_DELAY_MS = 15000;
+
 function isSameSiteWebSocket(wsUrl: string): boolean {
   try {
     const parsed = new URL(wsUrl, window.location.origin);
@@ -19,6 +21,7 @@ function isSameSiteWebSocket(wsUrl: string): boolean {
 export default function RoomCanvas({ roomId }: { roomId: string }) {
   const { isAuthenticated, isHydrated } = useAuthStore();
   const [socket, setSocket] = useState<WebSocket | null>(null);
+  const [isReconnecting, setIsReconnecting] = useState(false);
 
   // Passcode gate & error state
   const [needsPasscode, setNeedsPasscode] = useState(false);
@@ -29,99 +32,162 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
   const [passcodeError, setPasscodeError] = useState("");
   const [passcodeLoading, setPasscodeLoading] = useState(false);
 
-  // Hold a ref to the WS so we can re-use/close it cleanly across reconnects
-  const wsRef = useRef<WebSocket | null>(null);
+  // Stops the current connection for good, including any scheduled reconnect
+  const disconnectRef = useRef<(() => void) | null>(null);
 
-  function openRoomConnection(isDisposed?: () => boolean) {
-    const ws = new WebSocket(WS_URl);
-    wsRef.current = ws;
-    let joined = false;
+  /** Joins the room and keeps rejoining after a lost connection, until stopped or rejected. */
+  function connectToRoom() {
+    disconnectRef.current?.();
 
-    ws.onopen = async () => {
-      if (isDisposed?.() || ws.readyState !== WebSocket.OPEN) return;
+    let ws: WebSocket;
+    let stopped = false;
+    let lost = false;
+    let attempt = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-      const authenticated = useAuthStore.getState().isAuthenticated;
-      if (!isSameSiteWebSocket(WS_URl) && authenticated) {
+    function stop() {
+      stopped = true;
+      clearTimeout(retryTimer);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+      setIsReconnecting(false);
+      ws.close();
+    }
+
+    function open() {
+      clearTimeout(retryTimer);
+      lost = false;
+      ws = new WebSocket(WS_URl);
+      attachHandlers(ws);
+    }
+
+    function handleLost(lostSocket: WebSocket) {
+      if (stopped || lost || lostSocket !== ws) return;
+      lost = true;
+      setIsReconnecting(true);
+      ws.close();
+      // Random part: keeps everyone from reconnecting at the same moment after a server restart
+      const delay = Math.min(1000 * 2 ** attempt, MAX_RECONNECT_DELAY_MS) * (0.5 + Math.random() / 2);
+      attempt++;
+      retryTimer = setTimeout(open, delay);
+    }
+
+    // Browsers can take minutes to close a socket whose network is gone, so do not wait for that
+    function handleOffline() {
+      handleLost(ws);
+    }
+
+    function handleOnline() {
+      if (lost && !stopped) open();
+    }
+
+    function attachHandlers(ws: WebSocket) {
+      let joined = false;
+
+      ws.onclose = (event) => {
+        if (event.code === 1008 && !stopped) {
+          setJoinError(event.reason || "The server refused the connection.");
+          stop();
+          return;
+        }
+        handleLost(ws);
+      };
+
+      ws.onopen = async () => {
+        if (stopped || ws.readyState !== WebSocket.OPEN) return;
+
+        const authenticated = useAuthStore.getState().isAuthenticated;
+        if (!isSameSiteWebSocket(WS_URl) && authenticated) {
+          try {
+            const ticketRes = await fetch(`${HTTP_BACKEND}/ws-token`, {
+              credentials: "include",
+              cache: "no-store",
+            });
+            if (stopped || ws.readyState !== WebSocket.OPEN) return;
+            if (ticketRes.status >= 500) throw new Error("Could not get a WebSocket ticket");
+            const ticketData = ticketRes.ok ? await ticketRes.json() : null;
+            if (ticketData?.token) {
+              ws.send(JSON.stringify({ type: "authenticate", token: ticketData.token }));
+              return;
+            }
+          } catch {
+            // Joining without the ticket would make this user anonymous and reject their edits
+            handleLost(ws);
+            return;
+          }
+        }
+
+        if (ws.readyState === WebSocket.OPEN && !stopped) {
+          ws.send(JSON.stringify({ type: "join_room", roomId }));
+        }
+      };
+
+      ws.onmessage = (event) => {
+        if (stopped || lost) return;
         try {
-          const ticketRes = await fetch(`${HTTP_BACKEND}/ws-token`, {
-            credentials: "include",
-            cache: "no-store",
-          });
-          if (isDisposed?.() || ws.readyState !== WebSocket.OPEN) return;
-          const ticketData = ticketRes.ok ? await ticketRes.json() : null;
-          if (ticketData?.token) {
-            ws.send(JSON.stringify({ type: "authenticate", token: ticketData.token }));
+          const data = JSON.parse(event.data);
+
+          if (data.type === "authenticated") {
+            if (!data.authenticated) {
+              setJoinError(
+                "WebSocket authentication failed. Please sign out and sign in again, and confirm JWT_SECRET matches on both Vercel and Render."
+              );
+              stop();
+              return;
+            }
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "join_room", roomId }));
+            }
             return;
           }
-        } catch {
-          // Fall through and attempt join_room directly
-        }
-      }
 
-      if (ws.readyState === WebSocket.OPEN && !isDisposed?.()) {
-        ws.send(JSON.stringify({ type: "join_room", roomId }));
-      }
-    };
-
-    ws.onmessage = (event) => {
-      if (isDisposed?.()) return;
-      try {
-        const data = JSON.parse(event.data);
-
-        if (data.type === "authenticated") {
-          if (!data.authenticated) {
-            setJoinError(
-              "WebSocket authentication failed. Please sign out and sign in again, and confirm JWT_SECRET matches on both Vercel and Render."
-            );
-            ws.close();
+          // ✅ Server confirmed we're in — show the canvas
+          if (data.type === "join_success") {
+            joined = true;
+            attempt = 0;
+            setIsReconnecting(false);
+            setJoinError("");
+            setSocket(ws);
             return;
           }
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "join_room", roomId }));
+
+          // Once inside, a rejected action must not end the session: Canvas handles it.
+          if (joined && data.type === "error" && data.message !== "Room not found") return;
+
+          // 🔒 Server rejected: room needs a passcode and we're not a collaborator
+          if (
+            data.type === "error" &&
+            typeof data.message === "string" &&
+            data.message.toLowerCase().includes("passcode")
+          ) {
+            setHasAuthToken(useAuthStore.getState().isAuthenticated);
+            setNeedsPasscode(true);
+            stop();
+            return;
           }
-          return;
-        }
 
-        // ✅ Server confirmed we're in — show the canvas
-        if (data.type === "join_success") {
-          joined = true;
-          setJoinError("");
-          setSocket(ws);
-          return;
-        }
+          if (data.type === "error" && typeof data.message === "string") {
+            setJoinError(data.message);
+            stop();
+          }
+        } catch {}
+      };
 
-        // Once inside, a rejected action must not end the session: Canvas handles it.
-        if (joined && data.type === "error" && data.message !== "Room not found") return;
+      ws.onerror = (err) => console.error("❌ WebSocket Error:", err);
+    }
 
-        // 🔒 Server rejected: room needs a passcode and we're not a collaborator
-        if (
-          data.type === "error" &&
-          typeof data.message === "string" &&
-          data.message.toLowerCase().includes("passcode")
-        ) {
-          setHasAuthToken(useAuthStore.getState().isAuthenticated);
-          setNeedsPasscode(true);
-          ws.close();
-          return;
-        }
-
-        if (data.type === "error" && typeof data.message === "string") {
-          setJoinError(data.message);
-          ws.close();
-        }
-      } catch {}
-    };
-
-    ws.onerror = (err) => console.error("❌ WebSocket Error:", err);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    disconnectRef.current = stop;
+    open();
   }
 
   useEffect(() => {
     if (!roomId || !isHydrated) return;
-    let disposed = false;
-    openRoomConnection(() => disposed);
+    connectToRoom();
     return () => {
-      disposed = true;
-      wsRef.current?.close();
+      disconnectRef.current?.();
+      setSocket(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, isHydrated, isAuthenticated]);
@@ -150,11 +216,11 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
         return;
       }
 
-      // Passcode accepted — close old socket and reconnect fresh as a collaborator
-      wsRef.current?.close();
+      // Passcode accepted — reconnect fresh as a collaborator
+      setSocket(null);
       setNeedsPasscode(false);
       setPasscode("");
-      openRoomConnection();
+      connectToRoom();
     } catch {
       setPasscodeError("Something went wrong. Please try again.");
     } finally {
@@ -290,5 +356,17 @@ export default function RoomCanvas({ roomId }: { roomId: string }) {
     );
   }
 
-  return <Canvas roomId={roomId} socket={socket} />;
+  return (
+    <>
+      <Canvas roomId={roomId} socket={socket} />
+      {isReconnecting && (
+        <div
+          role="status"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-medium shadow-md"
+        >
+          Connection lost. Reconnecting… Your changes will be saved once you&apos;re back online.
+        </div>
+      )}
+    </>
+  );
 }

@@ -13,3 +13,6 @@ services:
       # Comma-separated site origins allowed to open a WebSocket, e.g. https://your-app.vercel.app
       - key: ALLOWED_ORIGINS
         sync: false
+      # Needed only when running more than one instance: Redis passes events between them
+      - key: REDIS_URL
+        sync: false

@@ -10,27 +10,69 @@ export interface SocketCallbacks {
 }
 
 export class SocketManager {
-  private socket: WebSocket;
+  private socket: WebSocket | null = null;
   private roomId: string;
   private callbacks: SocketCallbacks;
+  /** Edits the server has not echoed back yet, oldest first. Resent after a reconnect. */
+  private pending: string[] = [];
+  /** Edits received while the board is being loaded; null when no load is running. */
+  private receivedDuringLoad: string[] | null = null;
 
-  constructor(socket: WebSocket, roomId: string, callbacks: SocketCallbacks) {
-    this.socket = socket;
+  constructor(roomId: string, callbacks: SocketCallbacks) {
     this.roomId = roomId;
     this.callbacks = callbacks;
-    this.socket.addEventListener("message", this.socketMessageHandler);
+  }
+
+  /** Switches to a socket that has already joined the room and sends it everything unsaved. */
+  setSocket(socket: WebSocket) {
+    this.socket?.removeEventListener("message", this.socketMessageHandler);
+    this.socket = socket;
+    socket.addEventListener("message", this.socketMessageHandler);
+    this.pending.forEach((message) => this.transmit(message));
   }
 
   destroy() {
-    this.socket.removeEventListener("message", this.socketMessageHandler);
+    this.socket?.removeEventListener("message", this.socketMessageHandler);
+  }
+
+  beginLoad() {
+    this.receivedDuringLoad = [];
+  }
+
+  /** Puts edits the loaded board may not contain yet back on top of it. */
+  finishLoad() {
+    const received = this.receivedDuringLoad ?? [];
+    this.receivedDuringLoad = null;
+    [...received, ...this.pending].forEach((message) => this.applyEvent(message));
   }
 
   private socketMessageHandler = (event: MessageEvent) => {
+    let data;
     try {
-      const message = JSON.parse(event.data);
-      if (message.type !== "chat" || message.roomId !== this.roomId) return;
-      
-      const payload = JSON.parse(message.message);
+      data = JSON.parse(event.data);
+    } catch (error) {
+      console.error("Error parsing WebSocket message:", error);
+      return;
+    }
+
+    if (data.type === "error") {
+      // The server answers in order, so a rejected edit is always the oldest pending one.
+      // Drop it, or it would be sent again on every reconnect.
+      if (data.message !== "Only the room owner can change permissions") this.pending.shift();
+      return;
+    }
+    if (data.type !== "chat" || data.roomId !== this.roomId) return;
+
+    const index = this.pending.indexOf(data.message);
+    if (index !== -1) this.pending.splice(index, 1);
+
+    this.receivedDuringLoad?.push(data.message);
+    this.applyEvent(data.message);
+  };
+
+  private applyEvent(message: string) {
+    try {
+      const payload = JSON.parse(message);
       let existingShapes = this.callbacks.getShapes();
       let selectedShapes = this.callbacks.getSelectedShapes();
       let needsRedraw = false;
@@ -80,45 +122,32 @@ export class SocketManager {
     } catch (error) {
       console.error("Error parsing WebSocket message:", error);
     }
-  };
+  }
+
+  private send(event: object) {
+    const message = JSON.stringify(event);
+    this.pending.push(message);
+    this.transmit(message);
+  }
+
+  private transmit(message: string) {
+    if (this.socket?.readyState !== WebSocket.OPEN) return;
+    this.socket.send(JSON.stringify({ type: "chat", message, roomId: this.roomId }));
+  }
 
   sendShape(shape: Shape) {
-    this.socket.send(
-      JSON.stringify({
-        type: "chat",
-        message: JSON.stringify({ shape }),
-        roomId: this.roomId,
-      }),
-    );
+    this.send({ shape });
   }
 
   sendUpdate(id: string, updates: Partial<Shape>) {
-    this.socket.send(
-      JSON.stringify({
-        type: "chat",
-        message: JSON.stringify({ updateId: id, updates }),
-        roomId: this.roomId,
-      }),
-    );
+    this.send({ updateId: id, updates });
   }
 
   sendErase(id: string) {
-    this.socket.send(
-      JSON.stringify({
-        type: "chat",
-        message: JSON.stringify({ eraseId: id }),
-        roomId: this.roomId,
-      }),
-    );
+    this.send({ eraseId: id });
   }
 
   sendReorder(order: string[]) {
-    this.socket.send(
-      JSON.stringify({
-        type: "chat",
-        message: JSON.stringify({ reorder: order }),
-        roomId: this.roomId,
-      }),
-    );
+    this.send({ reorder: order });
   }
 }

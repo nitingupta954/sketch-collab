@@ -42,6 +42,8 @@ model Chat {
   roomId    String
   room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+
+  @@index([roomId, createdAt])
 }
 
 

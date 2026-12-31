@@ -4,6 +4,8 @@ import jwt from "jsonwebtoken";
 import { JWT_SECRET } from "@repo/backend-common/config";
 import { clientMessageSchema } from "@repo/backend-common/ws";
 import { prismaClient } from "@repo/db/client";
+import { onEventSaved, onRoomEmpty, onRoomJoined } from "./history.js";
+import { publishRoomEvent, startRoomBus, stopRoomBus, subscribeRoom, unsubscribeRoom } from "./roomBus.js";
 
 const PORT = Number(process.env.PORT) || 8088;
 
@@ -39,6 +41,24 @@ interface UserConnection {
 }
 
 let users: UserConnection[] = [];
+
+startRoomBus(
+    ({ roomId, payload, onlyUserId }) => {
+        users.forEach((u) => {
+            if (u.rooms.includes(roomId) && (!onlyUserId || u.userId === onlyUserId)) {
+                u.ws.send(payload);
+            }
+        });
+    },
+    () => [...new Set(users.flatMap((u) => u.rooms))]
+);
+
+/** Call after a socket left a room, to stop listening once nobody here is in it. */
+function releaseRoomIfEmpty(roomId: string) {
+    if (users.some((u) => u.rooms.includes(roomId))) return;
+    unsubscribeRoom(roomId);
+    onRoomEmpty(roomId);
+}
 
 /* -------------------------------------------------------------------------- */
 /*                          TOKEN VALIDATION (JWT)                            */
@@ -122,7 +142,16 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
     /*                              MESSAGE HANDLER                            */
     /* ---------------------------------------------------------------------- */
 
-    ws.on("message", async (data: RawData) => {
+    // One message at a time per socket: a client that reconnects sends its unsaved edits in a
+    // burst, and they must be saved in the order they were drawn.
+    let queue = Promise.resolve();
+    ws.on("message", (data: RawData) => {
+        queue = queue
+            .then(() => handleMessage(data))
+            .catch((err) => console.error("❌ WebSocket message handler failed:", err));
+    });
+
+    async function handleMessage(data: RawData) {
         let json: unknown;
         try {
             json = JSON.parse(data.toString());
@@ -185,6 +214,11 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
                 if (user && !user.rooms.includes(roomId)) {
                     user.rooms.push(roomId);
                 }
+                if (user) {
+                    // Wait, so nothing another server sends after join_success is missed
+                    await subscribeRoom(roomId);
+                    onRoomJoined(roomId);
+                }
 
                 ws.send(JSON.stringify({ type: "join_success", roomId }));
                 console.log(`👥 User ${userId} joined room ${roomId}`);
@@ -196,6 +230,7 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
                 const user = users.find((u) => u.ws === ws);
                 if (user) {
                     user.rooms = user.rooms.filter((r) => r !== roomId);
+                    releaseRoomIfEmpty(roomId);
                 }
                 console.log(`🏃 User ${userId} left room ${roomId}`);
                 return;
@@ -215,15 +250,14 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
                 const collaborator = await prismaClient.collaborator.findUnique({
                     where: { roomId_userId: { roomId, userId: targetUserId } }
                 });
-                const update = JSON.stringify({
-                    type: "permission_updated",
+                publishRoomEvent({
                     roomId,
-                    canEdit: collaborator?.canEdit ?? false
-                });
-                users.forEach((u) => {
-                    if (u.userId === targetUserId && u.rooms.includes(roomId)) {
-                        u.ws.send(update);
-                    }
+                    onlyUserId: targetUserId,
+                    payload: JSON.stringify({
+                        type: "permission_updated",
+                        roomId,
+                        canEdit: collaborator?.canEdit ?? false
+                    })
                 });
                 return;
             }
@@ -282,15 +316,8 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
                 console.log(`💬 Saved drawing for room ${roomId}`);
 
                 // Broadcast to all room members
-                users.forEach((u) => {
-                    if (u.rooms.includes(roomId)) {
-                        u.ws.send(JSON.stringify({
-                            type: "chat",
-                            message,
-                            roomId
-                        }));
-                    }
-                });
+                publishRoomEvent({ roomId, payload: JSON.stringify({ type: "chat", message, roomId }) });
+                onEventSaved(roomId);
 
                 console.log(`📡 Broadcasted drawing to room ${roomId}`);
                 return;
@@ -300,7 +327,7 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
             console.error(`❌ WebSocket Error for user ${userId}:`, err);
             ws.send(JSON.stringify({ type: "error", message: "Internal server error" }));
         }
-    });
+    }
 
     /* ---------------------------------------------------------------------- */
     /*                          DISCONNECT HANDLER                             */
@@ -309,6 +336,7 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
     ws.on("close", () => {
         console.log(`❌ User disconnected: ${userId}`);
         users = users.filter((u) => u.ws !== ws);
+        conn.rooms.forEach(releaseRoomIfEmpty);
     });
 
     /* ---------------------------------------------------------------------- */
@@ -346,6 +374,7 @@ function shutdown() {
         }
     });
     wss.close(() => {
+        stopRoomBus();
         server.close(() => {
             prismaClient.$disconnect().finally(() => process.exit(0));
         });

@@ -40,23 +40,22 @@ export class Game {
   private viewManager: ViewManager;
   private toolManager: ToolManager;
   private gameRenderer: GameRenderer;
-  socket: WebSocket;
+  private loadId = 0;
 
   get selectedShapes() { return this._selectionManager.selectedShapes; }
   set selectedShapes(val) { this._selectionManager.selectedShapes = val; }
 
-  constructor(canvas: HTMLCanvasElement, roomId: string, socket: WebSocket) {
+  constructor(canvas: HTMLCanvasElement, roomId: string) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d")!;
     this.existingShapes = [];
     this.roomId = roomId;
-    this.socket = socket;
     
     this.renderer = new ShapeRenderer(this.ctx, () => this.clearCanvas());
     this.gameRenderer = new GameRenderer(this.ctx, this.canvas, this.renderer);
     this.viewManager = new ViewManager(this.canvas, () => this.clearCanvas());
 
-    this.socketManager = new SocketManager(socket, roomId, {
+    this.socketManager = new SocketManager(roomId, {
       getShapes: () => this.existingShapes,
       setShapes: (shapes: Shape[]) => { this.existingShapes = shapes; },
       getSelectedShapes: () => this.selectedShapes,
@@ -139,10 +138,16 @@ export class Game {
       },
     });
     this.inputHandler.init();
+  }
+
+  /** Call with every newly joined socket, including after a reconnect. */
+  setSocket(socket: WebSocket) {
+    this.socketManager.setSocket(socket);
     this.init();
   }
 
   destroy() {
+    this.loadId++;
     this.inputHandler.destroy();
     this.socketManager.destroy();
     this.toolManager.destroy();
@@ -179,9 +184,13 @@ export class Game {
   updateTextProperty(id: string, key: string, value: any) { this.toolManager.updateTextProperty(id, key, value); }
   moveLayer(id: string, direction: 1 | -1) { this.toolManager.moveLayer(id, direction); }
 
-  async init() {
+  /** Loads the saved board, keeping edits that are not saved yet. */
+  async init(attempt = 1) {
+    const loadId = ++this.loadId;
+    this.socketManager.beginLoad();
     try {
       const loaded = (await getExistingShapes(this.roomId)) as Shape[];
+      if (loadId !== this.loadId) return; // a newer load has taken over
       loaded.forEach((s) => {
         if (!s.id) s.id = genId();
         if (s.type !== "image" && !s.color) s.color = DEFAULT_STROKE[this.theme];
@@ -193,9 +202,19 @@ export class Game {
         }
       });
       this.existingShapes = loaded;
+      this.socketManager.finishLoad();
+      // The selection must point at the new objects, or dragging it would move nothing
+      const byId = new Map(this.existingShapes.map((s) => [s.id, s]));
+      this.selectedShapes = this.selectedShapes.flatMap((s) => byId.get(s.id) ?? []);
       this.clearCanvas();
     } catch (err) {
       console.error("Failed to load existing shapes:", err);
+      // Likely right after a reconnect, when the network may still be settling
+      if (attempt < 4) {
+        setTimeout(() => {
+          if (loadId === this.loadId) this.init(attempt + 1);
+        }, attempt * 1000);
+      }
     }
   }
 

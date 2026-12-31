@@ -3,7 +3,6 @@
   "version": "1.0.0",
   "main": "index.js",
   "type": "module",
-
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "tsc -b",
@@ -11,19 +10,19 @@
     "dev": "tsc -b && node --env-file=.env ./dist/index.js"
   },
   "dependencies": {
-    
+    "@repo/db": "*",
     "@types/express": "^5.0.0",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/ws": "^8.5.13",
+    "ioredis": "^5.11.1",
     "jsonwebtoken": "^9.0.2",
     "websocket": "^1.0.35",
     "websocket-ts": "^2.1.5",
-    "ws": "^8.18.0",
-    "@repo/db":"*"
+    "ws": "^8.18.0"
   },
   "devDependencies": {
-    "@repo/typescript-config": "*",
-    "@repo/backend-common":"*"
+    "@repo/backend-common": "*",
+    "@repo/typescript-config": "*"
   },
   "keywords": [],
   "author": "",

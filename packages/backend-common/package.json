@@ -11,7 +11,8 @@
 
   "exports": {
     "./config": "./dist/index.js",
-    "./ws": "./dist/wsMessages.js"
+    "./ws": "./dist/wsMessages.js",
+    "./history": "./dist/drawHistory.js"
   },
 
   "devDependencies": {

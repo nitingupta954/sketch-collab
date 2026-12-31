@@ -105,7 +105,7 @@ The database uses PostgreSQL via Prisma. Key models include:
 - **User**: Represents authenticated users.
 - **Room**: Represents drawing rooms. A room has one `admin`.
 - **Collaborator**: An intersection table mapping users to rooms with permissions (`canEdit`).
-- **Chat**: This table acts as an event log. It stores actual text chats *as well as* serialized JSON representing canvas shapes drawn by users. This provides an immutable history of the canvas state.
+- **Chat**: This table acts as an event log. It stores actual text chats *as well as* serialized JSON representing canvas shapes drawn by users. The WebSocket server regularly compacts old events into one row per shape still on the board, so rooms do not get slower with use.
 
 ---
 
@@ -122,6 +122,10 @@ JWT_SECRET="your-super-secret-jwt-key"
 
 # WebSocket server only: comma-separated origins allowed to connect
 ALLOWED_ORIGINS="http://localhost:8000"
+
+# WebSocket server only, and only when running more than one of them:
+# Redis passes drawing events between the servers
+# REDIS_URL="redis://localhost:6379"
 ```
 
 ---
@@ -140,11 +144,19 @@ npm install
 ```
 
 ### 2. Database Setup & Migration
-Push the Prisma schema to your PostgreSQL database and generate the Prisma Client:
+Apply the migrations to your PostgreSQL database and generate the Prisma Client (`DATABASE_URL` is read from `packages/db/.env`):
+```bash
+npm run migrate -w @repo/db
+npm run generate -w @repo/db
+```
+
+**Database created earlier with `prisma db push`?** It already has the tables but no migration history. Mark the first three migrations as applied once, then migrate as usual:
 ```bash
 cd packages/db
-npx prisma db push
-npx prisma generate
+npx prisma migrate resolve --applied 20250131062159_init
+npx prisma migrate resolve --applied 20250321164642_final
+npx prisma migrate resolve --applied 20261231150000_sync_schema
+npx prisma migrate deploy
 cd ../../
 ```
 
@@ -169,9 +181,9 @@ cd packages/db
 docker compose up -d
 ```
 
-Push the database schema:
+Apply the migrations:
 ```bash
-npx prisma db push
+npx prisma migrate deploy
 ```
 
 ### 2. Start Full Stack
