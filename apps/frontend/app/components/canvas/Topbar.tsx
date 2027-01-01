@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
+import { useQueryClient } from "@tanstack/react-query";
 import { HTTP_BACKEND } from "@/config";
 import { getAvatarColor, SELF_COLOR } from "./utils";
 import { CollaboratorModal } from "./CollaboratorModal";
@@ -11,6 +12,7 @@ import { useAuthStore } from "@/lib/store/authStore";
 
 export function Topbar({ roomId, socket }: { roomId: string; socket: WebSocket }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const isSignedOut = useAuthStore((state) => state.isHydrated && !state.isAuthenticated);
   const [showModal, setShowModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -68,6 +70,8 @@ export function Topbar({ roomId, socket }: { roomId: string; socket: WebSocket }
       }
       setIsDeletingRoom(false);
       setShowDeleteModal(false);
+      // The dashboard's saved room list still has this room, so make it load a fresh one
+      queryClient.removeQueries({ queryKey: ["me"] });
       toast.success("Room deleted");
       router.push("/room");
     } catch {

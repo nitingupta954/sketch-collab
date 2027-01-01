@@ -64,7 +64,7 @@ export function AuthForm({
                   <Mail size={15} className="text-muted-foreground" />
                 </span>
                 <input
-                  type="email" id="email" name="email" placeholder="you@exemple.com" required
+                  type="email" id="email" name="email" placeholder="you@example.com" required
                   className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl outline-none bg-white border border-card-border text-foreground placeholder:text-muted-foreground/60 focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-sm"
                 />
               </div>

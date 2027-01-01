@@ -5,6 +5,16 @@ import toast from "react-hot-toast";
 import { HTTP_BACKEND } from "@/config";
 import { getAvatarColor, SELF_COLOR } from "./utils";
 
+/** The browser can refuse to copy, for example without permission or on a page not served over HTTPS. */
+async function copyText(text: string, successMessage: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(successMessage);
+  } catch {
+    toast.error("Couldn't copy. Please copy it manually.");
+  }
+}
+
 export function CollaboratorModal({ show, onClose, roomId, socket, room, user, onRefresh }: { show: boolean, onClose: () => void, roomId: string, socket: WebSocket, room: any, user: any, onRefresh: () => void }) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -239,8 +249,7 @@ export function CollaboratorModal({ show, onClose, roomId, socket, room, user, o
                   onClick={() => {
                     const link = `${window.location.origin}/canvas/${roomId}`;
                     const textToCopy = room?.passcode ? `${link}\nPasscode: ${room.passcode}` : link;
-                    navigator.clipboard.writeText(textToCopy);
-                    toast.success(room?.passcode ? "Link & passcode copied!" : "Link copied!");
+                    copyText(textToCopy, room?.passcode ? "Link & passcode copied!" : "Link copied!");
                   }}
                   className="flex items-center gap-2 text-sm font-bold text-primary hover:text-primary-dark transition-colors px-2 py-1">
                   Copy link <Copy size={16} />
@@ -257,8 +266,7 @@ export function CollaboratorModal({ show, onClose, roomId, socket, room, user, o
                         <button
                           type="button"
                           onClick={() => {
-                            navigator.clipboard.writeText(room.passcode);
-                            toast.success("Passcode copied!");
+                            copyText(room.passcode, "Passcode copied!");
                           }}
                           title="Click to copy passcode"
                           className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-xs font-mono font-bold tracking-widest text-gray-900 hover:border-indigo-300 transition-colors flex items-center gap-1.5"
