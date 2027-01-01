@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import Jwt from "jsonwebtoken";
 import { setAuthCookie, verifySameOrigin } from "@/lib/auth";
 import { findUserByEmail } from "@/lib/findUserByEmail";
+import { clientIp, rateLimit } from "@/lib/rateLimit";
 
 const JWT_SECRET = process.env.JWT_SECRET as string;
 
@@ -25,6 +26,14 @@ export async function POST(req: NextRequest) {
     }
     
     const { username, password } = parseResult.data;
+
+    // Counted per email and IP together, so a stranger can't lock someone out of their account
+    const ip = clientIp(req);
+    const limited = await rateLimit(
+      { key: ["signin", ip, username.toLowerCase()], max: 10, windowSeconds: 15 * 60 },
+      { key: ["signin", ip], max: 100, windowSeconds: 15 * 60 }
+    );
+    if (limited) return limited;
 
     const user = await findUserByEmail(username);
     const isPasswordValid = await bcrypt.compare(password, user?.password ?? (await dummyHash));

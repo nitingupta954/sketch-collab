@@ -4,6 +4,7 @@ import { CreateUserSchema } from "@repo/common/types";
 import bcrypt from "bcryptjs";
 import { verifySameOrigin } from "@/lib/auth";
 import { findUserByEmail } from "@/lib/findUserByEmail";
+import { clientIp, rateLimit } from "@/lib/rateLimit";
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,6 +19,9 @@ export async function POST(req: NextRequest) {
     }
     
     const { username, password, firstName, lastName } = parseResult.data;
+
+    const limited = await rateLimit({ key: ["signup", clientIp(req)], max: 20, windowSeconds: 60 * 60 });
+    if (limited) return limited;
 
     const existingUser = await findUserByEmail(username);
     

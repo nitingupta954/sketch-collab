@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prismaClient } from "@repo/db/client";
 import { authenticate } from "@/lib/auth";
+import { rateLimit } from "@/lib/rateLimit";
 
 export async function POST(
   req: NextRequest,
@@ -19,6 +20,12 @@ export async function POST(
     if (typeof passcode !== "string") {
       return NextResponse.json({ message: "Passcode is required" }, { status: 400 });
     }
+
+    const limited = await rateLimit(
+      { key: ["join", userId, roomId], max: 10, windowSeconds: 15 * 60 },
+      { key: ["join", userId], max: 50, windowSeconds: 15 * 60 }
+    );
+    if (limited) return limited;
 
     const room = await prismaClient.room.findUnique({ where: { id: roomId } });
     if (!room) {

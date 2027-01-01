@@ -34,12 +34,17 @@ export function CollaboratorModal({ show, onClose, roomId, socket, room, user, o
     if (!email.trim()) return toast.error("Please enter an email");
     setLoading(true);
     try {
-      const fetchedUser = await fetch(`${HTTP_BACKEND}/find-user`, {
+      const findRes = await fetch(`${HTTP_BACKEND}/find-user`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
-      }).then((r) => (r.ok ? r.json() : null));
+      });
+      const fetchedUser = await findRes.json().catch(() => null);
+      if (findRes.status === 429) {
+        toast.error(fetchedUser?.message || "Too many attempts. Try again later.");
+        return;
+      }
 
       if (!fetchedUser?.id) {
         toast.error(

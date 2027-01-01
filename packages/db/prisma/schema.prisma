@@ -57,3 +57,10 @@ model Collaborator {
 
   @@unique([roomId, userId])  
 }
+
+/// Attempt counters for the API, see apps/frontend/lib/rateLimit.ts
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+}

@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { JWT_SECRET } from "@repo/backend-common/config";
 import { clientMessageSchema } from "@repo/backend-common/ws";
 import { prismaClient } from "@repo/db/client";
+import { handleMessagesInOrder } from "./messageLimiter.js";
 import { onEventSaved, onRoomEmpty, onRoomJoined } from "./history.js";
 import { publishRoomEvent, startRoomBus, stopRoomBus, subscribeRoom, unsubscribeRoom } from "./roomBus.js";
 
@@ -144,12 +145,7 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
 
     // One message at a time per socket: a client that reconnects sends its unsaved edits in a
     // burst, and they must be saved in the order they were drawn.
-    let queue = Promise.resolve();
-    ws.on("message", (data: RawData) => {
-        queue = queue
-            .then(() => handleMessage(data))
-            .catch((err) => console.error("❌ WebSocket message handler failed:", err));
-    });
+    handleMessagesInOrder(ws, handleMessage);
 
     async function handleMessage(data: RawData) {
         let json: unknown;
@@ -351,6 +347,11 @@ wss.on("connection", async function connection(ws: WebSocket, request) {
     });
 
     const keepAlive = setInterval(() => {
+        // While paused for sending too fast, its pongs are not read, so a missing one means nothing
+        if (ws.isPaused) {
+            isAlive = true;
+            return;
+        }
         if (!isAlive) {
             ws.terminate();
             return;

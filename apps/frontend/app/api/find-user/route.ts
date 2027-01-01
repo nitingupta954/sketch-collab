@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticate } from "@/lib/auth";
 import { findUserByEmail } from "@/lib/findUserByEmail";
+import { rateLimit } from "@/lib/rateLimit";
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,6 +15,9 @@ export async function POST(req: NextRequest) {
     if (typeof email !== "string") {
       return NextResponse.json({ message: "Email is required" }, { status: 400 });
     }
+
+    const limited = await rateLimit({ key: ["find-user", callerId], max: 60, windowSeconds: 15 * 60 });
+    if (limited) return limited;
 
     const user = await findUserByEmail(email);
 
