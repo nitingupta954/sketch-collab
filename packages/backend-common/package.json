@@ -3,24 +3,20 @@
   "version": "1.0.0",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-
   "scripts": {
     "build": "tsc -b",
     "clean": "tsc -b --clean"
   },
-
   "exports": {
     "./config": "./dist/index.js",
     "./ws": "./dist/wsMessages.js",
     "./history": "./dist/drawHistory.js"
   },
-
   "devDependencies": {
     "@repo/typescript-config": "*"
   },
-
   "dependencies": {
     "@types/node": "^22.10.7",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   }
 }

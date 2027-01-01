@@ -30,11 +30,11 @@ export function ArchitectureDiagram() {
             <div className="flex flex-col gap-6 w-full md:w-1/3 z-10">
               <div className="w-full rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 p-6 text-center shadow-lg">
                 <h4 className="font-bold text-xl mb-2 text-white">WS Backend</h4>
-                <p className="text-sm text-emerald-200">Express, WebSockets</p>
+                <p className="text-sm text-emerald-200">Node.js, WebSockets</p>
               </div>
               <div className="w-full rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 p-6 text-center shadow-lg">
                 <h4 className="font-bold text-xl mb-2 text-white">HTTP Backend</h4>
-                <p className="text-sm text-emerald-200">Express, REST API</p>
+                <p className="text-sm text-emerald-200">Next.js API routes</p>
               </div>
             </div>
 

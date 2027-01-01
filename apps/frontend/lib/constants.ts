@@ -46,13 +46,12 @@ export const TECH_STACK: TechStackItem[] = [
   { name: "Tailwind CSS", category: "Frontend" },
   { name: "Canvas API", category: "Frontend" },
   { name: "Framer Motion", category: "Frontend" },
-  { name: "Express.js", category: "Backend" },
   { name: "WS WebSocket Server", category: "Backend" },
   { name: "Prisma ORM", category: "Backend" },
   { name: "PostgreSQL", category: "Backend" },
   { name: "Docker", category: "DevOps" },
   { name: "Turborepo", category: "DevOps" },
-  { name: "pnpm workspaces", category: "DevOps" },
+  { name: "npm workspaces", category: "DevOps" },
 ];
 
 export const WS_EXAMPLES: WebSocketMessageExample[] = [

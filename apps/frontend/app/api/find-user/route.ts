@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prismaClient } from "@repo/db/client";
 import { authenticate } from "@/lib/auth";
+import { findUserByEmail } from "@/lib/findUserByEmail";
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,7 +11,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { email } = body;
 
-    const user = await prismaClient.user.findUnique({ where: { email } });
+    if (typeof email !== "string") {
+      return NextResponse.json({ message: "Email is required" }, { status: 400 });
+    }
+
+    const user = await findUserByEmail(email);
 
     if (!user) {
       return NextResponse.json({});

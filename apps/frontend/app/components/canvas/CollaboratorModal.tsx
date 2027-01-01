@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Users, X, ChevronDown, Send, MoreVertical, Link as LinkIcon, Copy, Lock, Unlock, RefreshCw } from "lucide-react";
+import { Users, X, ChevronDown, Send, Link as LinkIcon, Copy, Lock, Unlock, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
 import { HTTP_BACKEND } from "@/config";
 import { getAvatarColor, SELF_COLOR } from "./utils";
@@ -48,7 +48,8 @@ export function CollaboratorModal({ show, onClose, roomId, socket, room, user, o
         body: JSON.stringify({ userId: fetchedUser.id, canEdit }),
       });
       if (!addRes.ok) {
-        toast.error("Failed to add collaborator");
+        const { message } = await addRes.json().catch(() => ({}));
+        toast.error(message || "Failed to add collaborator");
         return;
       }
       notifyPermissionChanged(fetchedUser.id);
@@ -211,11 +212,6 @@ export function CollaboratorModal({ show, onClose, roomId, socket, room, user, o
                           </select>
                           <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
                         </div>
-                      )}
-                      {!person.isYou && (
-                        <button className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
-                          <MoreVertical size={16} />
-                        </button>
                       )}
                     </div>
                   </div>

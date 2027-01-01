@@ -84,6 +84,11 @@ export function Canvas({ roomId, socket }: { socket: WebSocket; roomId: string }
     return () => socket.removeEventListener("message", handleMessage);
   }, [socket, roomId, game]);
 
+  // A viewer can't draw, so give them the hand tool instead of a pencil that does nothing
+  useEffect(() => {
+    if (!canEdit) setSelectedTool("cursor");
+  }, [canEdit]);
+
   useEffect(() => {
     game?.setCanEdit(canEdit);
     game?.setTool(selectedTool);

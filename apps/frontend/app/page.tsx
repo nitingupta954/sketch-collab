@@ -7,8 +7,8 @@ import { FeatureGrid } from '../components/sections/FeatureGrid';
 import { CTASection } from '../components/sections/CTASection';
 
 export const metadata = {
-  title: 'SketchCollab- Real-Time Collaborative Whiteboard',
-  description: 'SketchCollabis a real-time collaborative whiteboard for teams to sketch, brainstorm, and bring ideas to life — together, instantly.',
+  title: 'SketchCollab - Real-Time Collaborative Whiteboard',
+  description: 'SketchCollab is a real-time collaborative whiteboard for teams to sketch, brainstorm, and bring ideas to life — together, instantly.',
 };
 
 export default function Home() {

@@ -9,14 +9,16 @@ export async function GET(
 ) {
   try {
     const userId = authenticate(req);
-    if (!userId) {
-      return NextResponse.json({ message: "User not authorized" }, { status: 403 });
-    }
-
     const { roomId } = await params;
     const access = await getRoomAccess({ id: roomId }, userId);
     if (!access.ok) {
       return NextResponse.json({ message: access.message }, { status: access.status });
+    }
+
+    // A signed-out visitor to an open room sees its name, but not who is in it
+    if (!userId) {
+      const { id, slug, name } = access.room;
+      return NextResponse.json({ room: { id, slug, name, hasPasscode: false, admin: null, collaborators: [] } });
     }
 
     const room = await prismaClient.room.findUnique({
@@ -46,7 +48,8 @@ export async function GET(
       passcode: room.adminId === userId ? room.passcode : "",
       hasPasscode: Boolean(room.passcode),
       admin: sanitizeUser(room.admin),
-      collaborators: (room.collaborators || []).map((c: any) => ({
+      // The owner could once be added to their own room; don't list them twice
+      collaborators: room.collaborators.filter((c) => c.userId !== room.adminId).map((c: any) => ({
         ...c,
         user: sanitizeUser(c.user),
       })),

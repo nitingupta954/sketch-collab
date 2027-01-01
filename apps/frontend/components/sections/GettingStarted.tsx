@@ -52,7 +52,7 @@ export function GettingStarted() {
             </div>
             <div className="bg-background p-4 rounded-xl border border-white/5 flex flex-col">
               <span className="text-muted-foreground text-sm mb-1">HTTP API</span>
-              <code className="text-emerald-500 font-mono font-bold">http://localhost:4000</code>
+              <code className="text-emerald-500 font-mono font-bold">http://localhost:8000/api</code>
             </div>
             <div className="bg-background p-4 rounded-xl border border-white/5 flex flex-col">
               <span className="text-muted-foreground text-sm mb-1">WebSocket Server</span>

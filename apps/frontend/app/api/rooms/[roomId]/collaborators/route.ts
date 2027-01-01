@@ -19,6 +19,9 @@ export async function POST(
 
     const body = await req.json();
     const { userId, canEdit } = body;
+    if (typeof userId !== "string" || !userId) {
+      return NextResponse.json({ message: "userId is required" }, { status: 400 });
+    }
 
     const room = await prismaClient.room.findUnique({ where: { id: roomId } });
     if (!room) {
@@ -27,6 +30,10 @@ export async function POST(
 
     if (room.adminId !== adminId) {
       return NextResponse.json({ message: "Only admin can add collaborators" }, { status: 403 });
+    }
+
+    if (userId === room.adminId) {
+      return NextResponse.json({ message: "You already own this room" }, { status: 400 });
     }
 
     await prismaClient.collaborator.upsert({

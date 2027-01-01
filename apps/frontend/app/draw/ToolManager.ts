@@ -92,8 +92,10 @@ export class ToolManager {
   ) {
     if (this.textInput) this.commitTextInput();
 
-    const fontSize = this.callbacks.getFontSize();
-    const color = this.callbacks.getColor();
+    const existing = this.callbacks.getExistingShapes().find((s) => s.id === existingId);
+    const style = existing?.type === "text" ? existing : undefined;
+    const fontSize = style?.fontSize || this.callbacks.getFontSize();
+    const color = style?.color ?? this.callbacks.getColor();
 
     const textarea = document.createElement("textarea");
     textarea.style.position = "fixed";
@@ -102,7 +104,7 @@ export class ToolManager {
     textarea.style.background = "transparent";
     textarea.style.color = color;
     textarea.style.border = "1px dashed #888";
-    textarea.style.font = `${fontSize}px sans-serif`;
+    textarea.style.font = `${fontSize}px ${style?.fontFamily || "sans-serif"}`;
     textarea.style.zIndex = "10000";
     textarea.style.outline = "none";
     textarea.style.minWidth = "100px";
@@ -168,33 +170,19 @@ export class ToolManager {
     const selectedShapes = this.callbacks.getSelectedShapes();
 
     if (existingId) {
-      const textShapeId = existingId;
-      const beforeShape = JSON.parse(JSON.stringify(existingShapes.find(s => s.id === textShapeId)));
-      const updates = { content, x, y, color, fontSize };
-      this.callbacks.sendUpdate(textShapeId, updates);
-      
-      const index = existingShapes.findIndex((s) => s.id === textShapeId);
-      if (index !== -1) {
-        const shape = existingShapes[index] as any;
-        shape.content = content;
-        shape.x = x;
-        shape.y = y;
-        shape.color = color;
-        shape.fontSize = fontSize;
-        
-        const selIndex = selectedShapes.findIndex((s) => s.id === textShapeId);
-        if (selIndex !== -1) selectedShapes[selIndex] = shape;
-        
-        const textShape = existingShapes.find(s => s.id === textShapeId);
-        if (textShape && textShape.type === "text") {
-          this.callbacks.historyPush({
-            type: "modify",
-            before: [beforeShape],
-            after: [{...textShape}]
-          });
-        }
-        this.callbacks.redraw();
-      }
+      const shape = existingShapes.find((s) => s.id === existingId);
+      // Someone may have erased it while it was being edited
+      if (shape?.type !== "text" || shape.content === content) return;
+
+      const before = JSON.parse(JSON.stringify(shape));
+      shape.content = content;
+      const selIndex = selectedShapes.findIndex((s) => s.id === existingId);
+      if (selIndex !== -1) selectedShapes[selIndex] = shape;
+
+      this.callbacks.historyPush({ type: "modify", before: [before], after: [{ ...shape }] });
+      // Only the text: sending more would overwrite a move or style change made by someone else
+      this.callbacks.sendUpdate(existingId, { content });
+      this.callbacks.redraw();
     } else {
       const shape: Shape = {
         id: genId(),

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prismaClient } from "@repo/db/client";
 import { signinSchema } from "@repo/common/types";
 import { randomUUID } from "crypto";
 import bcrypt from "bcryptjs";
 import Jwt from "jsonwebtoken";
 import { setAuthCookie, verifySameOrigin } from "@/lib/auth";
+import { findUserByEmail } from "@/lib/findUserByEmail";
 
 const JWT_SECRET = process.env.JWT_SECRET as string;
 
@@ -21,12 +21,12 @@ export async function POST(req: NextRequest) {
     const parseResult = signinSchema.safeParse(body);
     
     if (!parseResult.success) {
-      return NextResponse.json({ message: "Invalid format", error: parseResult.error.issues }, { status: 400 });
+      return NextResponse.json({ message: parseResult.error.issues[0]?.message ?? "Invalid format", error: parseResult.error.issues }, { status: 400 });
     }
     
     const { username, password } = parseResult.data;
 
-    const user = await prismaClient.user.findUnique({ where: { email: username }, include: { rooms: true } });
+    const user = await findUserByEmail(username);
     const isPasswordValid = await bcrypt.compare(password, user?.password ?? (await dummyHash));
     if (!user || !isPasswordValid) {
       return NextResponse.json({ message: "Invalid email or password" }, { status: 401 });

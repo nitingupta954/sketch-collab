@@ -20,6 +20,9 @@ export interface InputCallbacks {
   deleteSelected: () => void;
 }
 
+/** Shorter drags (in screen pixels) are treated as a click, which would leave an invisible shape. */
+const MIN_DRAG_PX = 3;
+
 export class InputHandler {
   private canvas: HTMLCanvasElement;
   private callbacks: InputCallbacks;
@@ -53,7 +56,7 @@ export class InputHandler {
 
   destroy() {
     this.canvas.removeEventListener("mousedown", this.mouseDownHandler);
-    this.canvas.removeEventListener("mouseup", this.mouseUpHandler);
+    window.removeEventListener("mouseup", this.mouseUpHandler);
     this.canvas.removeEventListener("mousemove", this.mouseMoveHandler);
     this.canvas.removeEventListener("touchstart", this.touchStartHandler);
     this.canvas.removeEventListener("touchmove", this.touchMoveHandler);
@@ -206,6 +209,13 @@ export class InputHandler {
     const color = this.callbacks.getColor();
     let shape: Shape | null = null;
 
+    const dragPx = Math.hypot(endX - this.startX, endY - this.startY) * this.callbacks.getView().scale;
+    const isClick = tool === "pencil" ? this.pencilPoints.length < 2 : dragPx < MIN_DRAG_PX;
+    if (isClick) {
+      this.callbacks.redraw(); // remove the preview
+      return;
+    }
+
     switch (tool) {
       case "rect":
         shape = {
@@ -245,7 +255,8 @@ export class InputHandler {
   private initMouseHandlers() {
     this.canvas.addEventListener("mousedown", this.mouseDownHandler);
     this.canvas.addEventListener("mousemove", this.mouseMoveHandler);
-    this.canvas.addEventListener("mouseup", this.mouseUpHandler);
+    // On window, so releasing over the toolbar or outside the page also ends the drag
+    window.addEventListener("mouseup", this.mouseUpHandler);
   }
 
   // Wheel
@@ -276,6 +287,11 @@ export class InputHandler {
     e.preventDefault();
     if (e.touches.length === 2) {
       this.isTwoFingerPan = true;
+      // The first finger already started a shape; this is a pinch, so drop it
+      if (this.isDrawing) {
+        this.isDrawing = false;
+        this.callbacks.redraw();
+      }
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       this.touchStartDist = Math.sqrt(dx * dx + dy * dy);

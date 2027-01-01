@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { HTTP_BACKEND } from "@/config";
@@ -34,8 +34,11 @@ export default function Dashboard() {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [roomToDelete, setRoomToDelete] = useState<Room | null>(null);
 
+  // Logging out also clears the session, which must not be reported as an expired one
+  const isLoggingOut = useRef(false);
+
   useEffect(() => {
-    if (isHydrated && !isAuthenticated) {
+    if (isHydrated && !isAuthenticated && !isLoggingOut.current) {
       toast.error("Session expired. Please login again.");
       router.push("/signin");
     }
@@ -100,6 +103,7 @@ export default function Dashboard() {
 
   const handleLogout = async () => {
     setShowLogoutModal(false);
+    isLoggingOut.current = true;
     await logout();
     queryClient.clear();
     router.push("/signin");

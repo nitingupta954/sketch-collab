@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Search, LayoutGrid, List, ArrowRight, Presentation, Lightbulb, Rocket, Star, Folder, Trash2 } from 'lucide-react';
+import { Search, ArrowRight, Presentation, Lightbulb, Rocket, Star, Folder, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 export interface Room {
@@ -94,10 +94,6 @@ export function RoomList({
               placeholder="Search rooms..." 
               className="pl-9 pr-4 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 w-[240px] shadow-sm"
             />
-          </div>
-          <div className="flex items-center gap-1 bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
-            <button className="p-1.5 rounded-lg text-primary bg-indigo-50"><LayoutGrid size={16} /></button>
-            <button className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600"><List size={16} /></button>
           </div>
         </div>
       </div>

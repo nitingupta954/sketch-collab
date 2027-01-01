@@ -6,16 +6,15 @@ import { CodeBlock } from '../ui/CodeBlock';
 
 const treeCode = `SketchCollab/
 ├── apps/
-│   ├── frontend/         # Next.js marketing + app
-│   ├── http-backend/     # Express REST API
+│   ├── frontend/         # Next.js app + REST API
 │   └── ws-backend/       # WebSocket server
 ├── packages/
 │   ├── db/               # Prisma schema & PostgreSQL
 │   ├── ui/               # Shared React components
 │   └── backend-common/   # Shared utilities/auth
 ├── docker-compose.yml    # Local dev orchestration
-├── turbo.json            # Turborepo pipelines
-└── pnpm-workspace.yaml   # Monorepo setup`;
+├── package.json          # npm workspaces
+└── turbo.json            # Turborepo pipelines`;
 
 export function ProjectStructure() {
   return (
@@ -24,7 +23,7 @@ export function ProjectStructure() {
         <div>
           <SectionHeading
             title="Clean Monorepo"
-            subtitle="Organized with Turborepo and pnpm workspaces for maximum developer velocity and zero duplication."
+            subtitle="Organized with Turborepo and npm workspaces for maximum developer velocity and zero duplication."
             align="left"
           />
           <p className="text-muted-foreground text-lg mb-8 leading-relaxed">

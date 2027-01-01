@@ -3,6 +3,7 @@ import { prismaClient } from "@repo/db/client";
 import { CreateUserSchema } from "@repo/common/types";
 import bcrypt from "bcryptjs";
 import { verifySameOrigin } from "@/lib/auth";
+import { findUserByEmail } from "@/lib/findUserByEmail";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,14 +14,12 @@ export async function POST(req: NextRequest) {
     const parseResult = CreateUserSchema.safeParse(body);
     
     if (!parseResult.success) {
-      return NextResponse.json({ message: "Invalid format", error: parseResult.error.issues }, { status: 400 });
+      return NextResponse.json({ message: parseResult.error.issues[0]?.message ?? "Invalid format", error: parseResult.error.issues }, { status: 400 });
     }
     
     const { username, password, firstName, lastName } = parseResult.data;
 
-    const existingUser = await prismaClient.user.findUnique({
-      where: { email: username },
-    });
+    const existingUser = await findUserByEmail(username);
     
     if (existingUser) {
       return NextResponse.json({ message: "User already exists" }, { status: 400 });

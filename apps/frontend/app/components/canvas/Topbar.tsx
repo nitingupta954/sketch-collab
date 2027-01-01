@@ -7,9 +7,11 @@ import { HTTP_BACKEND } from "@/config";
 import { getAvatarColor, SELF_COLOR } from "./utils";
 import { CollaboratorModal } from "./CollaboratorModal";
 import { DeleteRoomModal } from "../DeleteRoomModal";
+import { useAuthStore } from "@/lib/store/authStore";
 
 export function Topbar({ roomId, socket }: { roomId: string; socket: WebSocket }) {
   const router = useRouter();
+  const isSignedOut = useAuthStore((state) => state.isHydrated && !state.isAuthenticated);
   const [showModal, setShowModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeletingRoom, setIsDeletingRoom] = useState(false);
@@ -75,7 +77,7 @@ export function Topbar({ roomId, socket }: { roomId: string; socket: WebSocket }
     }
   };
 
-  const collaboratorsList = room ? [room.admin, ...room.collaborators.map((c: any) => c.user)] : [];
+  const collaboratorsList = room?.admin ? [room.admin, ...room.collaborators.map((c: any) => c.user)] : [];
 
   return (
     <>
@@ -165,6 +167,10 @@ export function Topbar({ roomId, socket }: { roomId: string; socket: WebSocket }
             >
               {user.name ? user.name.charAt(0).toUpperCase() : "U"}
             </div>
+          ) : isSignedOut ? (
+            <Link href="/signin" className="ml-2 text-sm font-semibold text-primary hover:text-primary-dark transition-colors">
+              Sign in
+            </Link>
           ) : (
             <div className="w-8 h-8 rounded-full border border-gray-200 bg-gray-200 ml-2 animate-pulse" />
           )}

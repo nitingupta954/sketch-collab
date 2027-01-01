@@ -18,7 +18,7 @@
     "jsonwebtoken": "^9.0.2",
     "websocket": "^1.0.35",
     "websocket-ts": "^2.1.5",
-    "ws": "^8.18.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@repo/backend-common": "*",

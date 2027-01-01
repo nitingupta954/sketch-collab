@@ -25,6 +25,10 @@ export async function POST(
       return NextResponse.json({ message: "Room not found" }, { status: 404 });
     }
 
+    if (room.adminId === userId) {
+      return NextResponse.json({ message: "You own this room" });
+    }
+
     if (room.passcode !== passcode) {
       return NextResponse.json({ message: "Invalid passcode" }, { status: 403 });
     }
