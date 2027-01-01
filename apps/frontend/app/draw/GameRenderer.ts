@@ -29,7 +29,12 @@ export class GameRenderer {
     this.ctx.scale(view.scale, view.scale);
 
     existingShapes.forEach((shape) => {
-      this.renderer.drawShape(shape, theme, view.scale);
+      try {
+        this.renderer.drawShape(shape, theme, view.scale);
+      } catch (error) {
+        // One broken shape must not stop the rest of the board from being drawn
+        console.error("Could not draw shape:", shape?.id, error);
+      }
     });
 
     if (selectedShapes.length > 0) {

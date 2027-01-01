@@ -1,6 +1,20 @@
 import { Shape, Handle } from "./types";
 import { HANDLE_SIZE } from "./ShapeRenderer";
 
+/** False for saved shapes that lack data the engine reads, which would throw on draw, click or select. */
+export function isDrawable(shape: any): shape is Shape {
+  switch (shape?.type) {
+    case "pencil":
+      return Array.isArray(shape.points) && shape.points.length > 0 && shape.points.every(Boolean);
+    case "text":
+      return typeof shape.content === "string";
+    case "image":
+      return typeof shape.src === "string";
+    default:
+      return Boolean(shape);
+  }
+}
+
 export function getShapeBounds(shape: Shape): {
   x: number;
   y: number;
@@ -183,8 +197,9 @@ export function updateShapeFromBounds(
       break;
     case "pencil": {
       const oldBounds = getShapeBounds(shape);
-      const scaleX = width / oldBounds.width;
-      const scaleY = height / oldBounds.height;
+      // A flat shape has no size to scale in that direction; dividing by 0 would give NaN points
+      const scaleX = oldBounds.width ? width / oldBounds.width : 1;
+      const scaleY = oldBounds.height ? height / oldBounds.height : 1;
       shape.points = shape.points.map((p) => ({
         x: x + (p.x - oldBounds.x) * scaleX,
         y: y + (p.y - oldBounds.y) * scaleY,
@@ -194,8 +209,9 @@ export function updateShapeFromBounds(
     case "arrow":
     case "line": {
       const oldBounds = getShapeBounds(shape);
-      const scaleX = width / oldBounds.width;
-      const scaleY = height / oldBounds.height;
+      // A flat shape has no size to scale in that direction; dividing by 0 would give NaN points
+      const scaleX = oldBounds.width ? width / oldBounds.width : 1;
+      const scaleY = oldBounds.height ? height / oldBounds.height : 1;
       shape.startX = x + (shape.startX - oldBounds.x) * scaleX;
       shape.startY = y + (shape.startY - oldBounds.y) * scaleY;
       shape.endX = x + (shape.endX - oldBounds.x) * scaleX;

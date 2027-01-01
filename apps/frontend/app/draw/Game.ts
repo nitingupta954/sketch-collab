@@ -13,7 +13,7 @@ import { SocketManager } from "./SocketManager";
 import { SelectionManager } from "./SelectionManager";
 import { InputHandler } from "./InputHandler";
 import { ShapeRenderer, BG_COLORS, DEFAULT_STROKE } from "./ShapeRenderer";
-import { getShapeBounds, getCombinedBounds, getHandlePositions, hitTest } from "./geometry";
+import { getShapeBounds, getCombinedBounds, getHandlePositions, hitTest, isDrawable } from "./geometry";
 import { genId } from "./utils";
 import { ViewManager } from "./ViewManager";
 import { ToolManager } from "./ToolManager";
@@ -189,7 +189,7 @@ export class Game {
     const loadId = ++this.loadId;
     this.socketManager.beginLoad();
     try {
-      const loaded = (await getExistingShapes(this.roomId)) as Shape[];
+      const loaded = (await getExistingShapes(this.roomId)).filter(isDrawable);
       if (loadId !== this.loadId) return; // a newer load has taken over
       loaded.forEach((s) => {
         if (!s.id) s.id = genId();
